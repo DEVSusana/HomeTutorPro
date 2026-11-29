@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.devsusana.hometutorpro.R
+import com.devsusana.hometutorpro.presentation.components.ActiveSessionConflictDialog
 import com.devsusana.hometutorpro.presentation.components.FeedbackDialog
 import com.devsusana.hometutorpro.presentation.components.ScheduleExceptionDialog
 import com.devsusana.hometutorpro.presentation.schedule.components.MonthlyScheduleView
@@ -67,6 +68,7 @@ fun WeeklyScheduleScreen(
     var isGridView by rememberSaveable { mutableStateOf(false) }
     var isMonthlyView by rememberSaveable { mutableStateOf(false) }
     var showStartClassDialog by rememberSaveable { mutableStateOf(false) }
+    var showActiveConflictDialog by rememberSaveable { mutableStateOf(false) }
     var selectedStudentId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedStudentName by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -98,6 +100,22 @@ fun WeeklyScheduleScreen(
         }
     )
     
+    if (showActiveConflictDialog) {
+        ActiveSessionConflictDialog(
+            activeStudentName = state.activeSessionStudentName ?: "",
+            onConfirmStopAndStart = {
+                viewModel.stopClass()
+                showActiveConflictDialog = false
+                showStartClassDialog = true
+            },
+            onDismiss = {
+                showActiveConflictDialog = false
+                selectedStudentId = null
+                selectedStudentName = null
+            }
+        )
+    }
+
     if (showStartClassDialog && selectedStudentId != null && selectedStudentName != null) {
         StartClassDialog(
             onDismiss = { 
@@ -146,7 +164,11 @@ fun WeeklyScheduleScreen(
                 onStartClass = { studentId, studentName ->
                     selectedStudentId = studentId
                     selectedStudentName = studentName
-                    showStartClassDialog = true
+                    if (state.activeSessionStudentId != null && state.activeSessionStudentId != studentId) {
+                        showActiveConflictDialog = true
+                    } else {
+                        showStartClassDialog = true
+                    }
                 },
                 onAddExtraClass = viewModel::openAddExtraClassDialog,
                 isClassActive = state.activeSessionStudentId == selectedSchedule.student.id,

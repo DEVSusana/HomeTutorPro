@@ -111,7 +111,7 @@ class DashboardViewModel @Inject constructor(
 
                 val nextClass = DashboardScheduleHelper.findNextClass(allOccurrences)
                 val todayPendingClassesCount = DashboardScheduleHelper.countTodayPendingClasses(allOccurrences, today)
-                val activeSessionStudentId = ClassSessionHelper.getActiveStudentId(getActiveSessionUseCase)
+                val activeSession = ClassSessionHelper.getActiveSession(getActiveSessionUseCase)
 
                 _state.update {
                     it.copy(
@@ -121,7 +121,8 @@ class DashboardViewModel @Inject constructor(
                         classesThisWeek = classesThisWeekCount,
                         nextClass = nextClass,
                         allSchedules = allOccurrences,
-                        activeSessionStudentId = activeSessionStudentId,
+                        activeSessionStudentId = activeSession?.studentId,
+                        activeSessionStudentName = activeSession?.studentName,
                         isLoading = false
                     )
                 }
@@ -202,6 +203,7 @@ class DashboardViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     activeSessionStudentId = if (result.isSuccess) result.activeSessionStudentId else it.activeSessionStudentId,
+                    activeSessionStudentName = if (result.isSuccess) result.activeSessionStudentName else it.activeSessionStudentName,
                     isLoading = false,
                     successMessage = if (result.isSuccess) result.message else null,
                     errorMessage = if (!result.isSuccess) result.message else null
@@ -226,6 +228,7 @@ class DashboardViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     activeSessionStudentId = if (result.isSuccess) null else it.activeSessionStudentId,
+                    activeSessionStudentName = if (result.isSuccess) null else it.activeSessionStudentName,
                     isLoading = false,
                     successMessage = if (result.isSuccess) result.message else null,
                     errorMessage = if (!result.isSuccess) result.message else null
@@ -239,8 +242,13 @@ class DashboardViewModel @Inject constructor(
      */
     fun refreshActiveSession() {
         viewModelScope.launch {
-            val activeId = ClassSessionHelper.getActiveStudentId(getActiveSessionUseCase)
-            _state.update { it.copy(activeSessionStudentId = activeId) }
+            val activeSession = ClassSessionHelper.getActiveSession(getActiveSessionUseCase)
+            _state.update {
+                it.copy(
+                    activeSessionStudentId = activeSession?.studentId,
+                    activeSessionStudentName = activeSession?.studentName
+                )
+            }
         }
     }
 

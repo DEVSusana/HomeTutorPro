@@ -18,7 +18,9 @@ import com.devsusana.hometutorpro.domain.usecases.IScheduleClassEndNotificationU
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
-import com.devsusana.hometutorpro.domain.entities.ActiveSession
+import com.devsusana.hometutorpro.domain.usecases.ICancelClassEndNotificationUseCase
+import com.devsusana.hometutorpro.domain.usecases.IConsolidateActiveSessionUseCase
+import com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase
 import com.devsusana.hometutorpro.domain.usecases.IGetSharedResourcesUseCase
 import com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase
 import com.devsusana.hometutorpro.domain.usecases.IStopActiveSessionUseCase
@@ -49,7 +51,10 @@ class StudentTools @Inject constructor(
     private val dateTimeProvider: DateTimeProvider? = null,
     private val startActiveSessionUseCase: IStartActiveSessionUseCase? = null,
     private val stopActiveSessionUseCase: IStopActiveSessionUseCase? = null,
-    private val widgetUpdater: IWidgetUpdater? = null
+    private val widgetUpdater: IWidgetUpdater? = null,
+    private val getActiveSessionUseCase: IGetActiveSessionUseCase? = null,
+    private val consolidateActiveSessionUseCase: IConsolidateActiveSessionUseCase? = null,
+    private val cancelClassEndNotificationUseCase: ICancelClassEndNotificationUseCase? = null
 ) {
 
     constructor(
@@ -107,49 +112,21 @@ class StudentTools @Inject constructor(
         return SueOperationResult.StudentsWithBalance(students)
     }
 
-    /**
-     * Extracts a matched student detail from a natural language query.
-     *
-     * Uses a two-pass matching strategy:
-     * 1. Exact first-name word-boundary match.
-     * 2. Partial match fallback (min 4 chars).
-     */
-    private fun normalizeName(name: String): String = phoneticMatcher.normalizeName(name)
-
-    private fun normalizeConsonants(name: String): String = phoneticMatcher.normalizeConsonants(name)
-
     suspend fun extractRelevantStudent(query: String): AgentStudentDetail? {
         val students = queryStudentsUseCase.getAllStudents()
-        val normalizedQuery = normalizeName(query)
+        val normalizedQuery = phoneticMatcher.normalizeName(query)
         val queryWords = normalizedQuery.split(Regex("\\s+"))
-
-        val exactMatch = students.find { student ->
-            val firstName = student.name.substringBefore(" ")
-            val normFirst = normalizeName(firstName)
-            normFirst.length >= 3 && Regex("\\b${Regex.escape(normFirst)}\\b").containsMatchIn(normalizedQuery)
+        val matched = students.find { s ->
+            val nf = phoneticMatcher.normalizeName(s.name.substringBefore(" "))
+            nf.length >= 3 && Regex("\\b${Regex.escape(nf)}\\b").containsMatchIn(normalizedQuery)
+        } ?: students.find { s ->
+            val nf = phoneticMatcher.normalizeName(s.name.substringBefore(" "))
+            nf.length >= 4 && queryWords.any { it.contains(nf) }
+        } ?: students.find { s ->
+            val nf = phoneticMatcher.normalizeConsonants(s.name.substringBefore(" "))
+            nf.length >= 3 && queryWords.any { phoneticMatcher.normalizeConsonants(it) == nf }
         }
-
-        val substringMatch = exactMatch
-            ?: students.find { student ->
-                val firstName = student.name.substringBefore(" ")
-                val normFirst = normalizeName(firstName)
-                normFirst.length >= 4 && queryWords.any { it.contains(normFirst) }
-            }
-
-        // Tercer paso: Coincidencia fonética por consonantes (consonant skeleton match)
-        // Permite casar "Arantxa" con "Arntxa" comparando palabra por palabra
-        val matchedStudent = substringMatch
-            ?: students.find { student ->
-                val firstName = student.name.substringBefore(" ")
-                val normFirst = normalizeConsonants(firstName)
-                normFirst.length >= 3 && queryWords.any { word ->
-                    normalizeConsonants(word) == normFirst
-                }
-            }
-
-        return matchedStudent?.let { student ->
-            queryStudentsUseCase.searchByName(student.name).firstOrNull()
-        }
+        return matched?.let { queryStudentsUseCase.searchByName(it.name).firstOrNull() }
     }
 
     /**
@@ -177,14 +154,19 @@ class StudentTools @Inject constructor(
         StudentActionExecutor.executeAddBalance(action, authRepository, addToBalanceUseCase)
 
     suspend fun prepareStartClass(studentName: String, durationMinutes: Int): SueOperationResult.Prepare =
-        StudentActionPreparer.prepareForStudent(studentName, queryStudentsUseCase) {
-            SuePendingAction.StartClass(it.name, it.studentId, durationMinutes)
-        }
+        StudentActionPreparer.prepareStartClass(studentName, durationMinutes, queryStudentsUseCase, getActiveSessionUseCase)
 
     suspend fun executeStartClass(action: SuePendingAction.StartClass): SueOperationResult.Execute =
         StudentActionExecutor.executeStartClass(
             action, authRepository, getStudentByIdUseCase, startActiveSessionUseCase,
-            scheduleClassEndNotificationUseCase, dateTimeProvider, widgetUpdater
+            scheduleClassEndNotificationUseCase, dateTimeProvider, widgetUpdater,
+            getActiveSessionUseCase, consolidateActiveSessionUseCase, stopActiveSessionUseCase, cancelClassEndNotificationUseCase
+        )
+
+    suspend fun executeStopClass(action: SuePendingAction.StopClass): SueOperationResult.Execute =
+        StudentActionExecutor.executeStopClass(
+            action, getActiveSessionUseCase, consolidateActiveSessionUseCase,
+            stopActiveSessionUseCase, cancelClassEndNotificationUseCase, widgetUpdater
         )
 
     suspend fun prepareCreateStudent(name: String, course: String, subjects: String, pricePerHour: Double): SueOperationResult.Prepare =

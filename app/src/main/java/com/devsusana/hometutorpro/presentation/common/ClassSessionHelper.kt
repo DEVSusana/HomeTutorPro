@@ -23,6 +23,7 @@ object ClassSessionHelper {
     data class SessionActionResult(
         val isSuccess: Boolean,
         val activeSessionStudentId: String?,
+        val activeSessionStudentName: String?,
         val message: String
     )
 
@@ -53,6 +54,7 @@ object ClassSessionHelper {
             return SessionActionResult(
                 isSuccess = false,
                 activeSessionStudentId = null,
+                activeSessionStudentName = null,
                 message = application.getString(R.string.student_detail_error_unexpected)
             )
         }
@@ -61,6 +63,7 @@ object ClassSessionHelper {
         return SessionActionResult(
             isSuccess = true,
             activeSessionStudentId = student.id,
+            activeSessionStudentName = student.name,
             message = application.getString(R.string.student_detail_success_class_started_deferred)
         )
     }
@@ -84,6 +87,7 @@ object ClassSessionHelper {
             return SessionActionResult(
                 isSuccess = false,
                 activeSessionStudentId = activeSession?.studentId,
+                activeSessionStudentName = activeSession?.studentName,
                 message = application.getString(R.string.student_detail_error_update_balance_failed)
             )
         }
@@ -101,16 +105,15 @@ object ClassSessionHelper {
         return SessionActionResult(
             isSuccess = true,
             activeSessionStudentId = null,
+            activeSessionStudentName = null,
             message = application.getString(messageRes)
         )
     }
 
     /**
-     * Returns the student ID of the currently ongoing active session, or null if none.
+     * Returns the currently ongoing active session, or null if none.
      */
-    suspend fun getActiveStudentId(getActiveSessionUseCase: IGetActiveSessionUseCase?): String? {
-        return getActiveSessionUseCase?.invoke()?.getOrNull()
-            ?.takeIf { it.isOngoing }
-            ?.studentId
+    suspend fun getActiveSession(getActiveSessionUseCase: IGetActiveSessionUseCase?): ActiveSession? {
+        return getActiveSessionUseCase?.invoke()?.getOrNull()?.takeIf { it.isOngoing }
     }
 }

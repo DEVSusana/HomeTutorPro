@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.devsusana.hometutorpro.domain.entities.PaymentType
+import com.devsusana.hometutorpro.presentation.components.ActiveSessionConflictDialog
 import com.devsusana.hometutorpro.presentation.student_detail.components.StudentDetailContent
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -35,6 +36,7 @@ fun StudentDetailScreen(
     var showPaymentDialog by rememberSaveable { mutableStateOf(false) }
     var selectedPaymentType by rememberSaveable { mutableStateOf<PaymentType?>(null) }
     var showStartClassDialog by rememberSaveable { mutableStateOf(false) }
+    var showActiveConflictDialog by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.isStudentSaved) {
@@ -67,10 +69,28 @@ fun StudentDetailScreen(
             selectedPaymentType = null
         },
         showStartClassDialog = showStartClassDialog,
-        onStartClassClick = { showStartClassDialog = true },
+        onStartClassClick = {
+            if (state.activeSessionStudentId != null && state.activeSessionStudentId != student?.id) {
+                showActiveConflictDialog = true
+            } else {
+                showStartClassDialog = true
+            }
+        },
         onDismissStartClassDialog = { showStartClassDialog = false },
         showDeleteDialog = showDeleteDialog,
         onShowDeleteDialog = { showDeleteDialog = true },
         onDismissDeleteDialog = { showDeleteDialog = false }
     )
+
+    if (showActiveConflictDialog) {
+        ActiveSessionConflictDialog(
+            activeStudentName = state.activeSessionStudentName ?: "",
+            onConfirmStopAndStart = {
+                viewModel.onEvent(StudentDetailEvent.StopClass)
+                showActiveConflictDialog = false
+                showStartClassDialog = true
+            },
+            onDismiss = { showActiveConflictDialog = false }
+        )
+    }
 }

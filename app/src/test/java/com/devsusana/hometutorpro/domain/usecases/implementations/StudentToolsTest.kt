@@ -372,6 +372,84 @@ class StudentToolsTest {
         coVerify { startActiveSessionUseCase(match { it.studentId == "stu-1" && !it.isBilled }) }
     }
 
+    @Test
+    fun `prepareStartClass returns StopClass when same student already has active session`() = runTest {
+        val getActiveSession: com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase = mockk()
+        val activeSession = com.devsusana.hometutorpro.domain.entities.ActiveSession(
+            studentId = "stu-1",
+            studentName = "María García",
+            startTimeMillis = System.currentTimeMillis(),
+            durationMinutes = 60L,
+            isOngoing = true,
+            tutorId = "prof-1",
+            isBilled = false
+        )
+        coEvery { queryStudentsUseCase.searchByName("María") } returns listOf(mariaDetail)
+        coEvery { getActiveSession() } returns Result.Success(activeSession)
+
+        val toolsWithSession = StudentTools(
+            queryStudentsUseCase = queryStudentsUseCase,
+            registerPaymentUseCase = registerPaymentUseCase,
+            addToBalanceUseCase = addToBalanceUseCase,
+            saveStudentUseCase = saveStudentUseCase,
+            deleteStudentUseCase = deleteStudentUseCase,
+            getStudentByIdUseCase = getStudentByIdUseCase,
+            scheduleClassEndNotificationUseCase = scheduleClassEndNotificationUseCase,
+            authRepository = authRepository,
+            getSharedResourcesUseCase = getSharedResourcesUseCase,
+            agentContextRepository = agentContextRepository,
+            phoneticMatcher = com.devsusana.hometutorpro.domain.usecases.implementations.sue.SpanishPhoneticMatcher(),
+            startActiveSessionUseCase = startActiveSessionUseCase,
+            getActiveSessionUseCase = getActiveSession
+        )
+
+        val result = toolsWithSession.prepareStartClass("María", 45)
+
+        assertTrue(result is SueOperationResult.Prepare.Success)
+        val action = (result as SueOperationResult.Prepare.Success).action as SuePendingAction.StopClass
+        assertEquals("stu-1", action.studentId)
+        assertEquals("María García", action.studentName)
+    }
+
+    @Test
+    fun `prepareStartClass sets activeConflictStudentName when different student is active`() = runTest {
+        val getActiveSession: com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase = mockk()
+        val otherSession = com.devsusana.hometutorpro.domain.entities.ActiveSession(
+            studentId = "stu-other",
+            studentName = "Pablo López",
+            startTimeMillis = System.currentTimeMillis(),
+            durationMinutes = 60L,
+            isOngoing = true,
+            tutorId = "prof-1",
+            isBilled = false
+        )
+        coEvery { queryStudentsUseCase.searchByName("María") } returns listOf(mariaDetail)
+        coEvery { getActiveSession() } returns Result.Success(otherSession)
+
+        val toolsWithSession = StudentTools(
+            queryStudentsUseCase = queryStudentsUseCase,
+            registerPaymentUseCase = registerPaymentUseCase,
+            addToBalanceUseCase = addToBalanceUseCase,
+            saveStudentUseCase = saveStudentUseCase,
+            deleteStudentUseCase = deleteStudentUseCase,
+            getStudentByIdUseCase = getStudentByIdUseCase,
+            scheduleClassEndNotificationUseCase = scheduleClassEndNotificationUseCase,
+            authRepository = authRepository,
+            getSharedResourcesUseCase = getSharedResourcesUseCase,
+            agentContextRepository = agentContextRepository,
+            phoneticMatcher = com.devsusana.hometutorpro.domain.usecases.implementations.sue.SpanishPhoneticMatcher(),
+            startActiveSessionUseCase = startActiveSessionUseCase,
+            getActiveSessionUseCase = getActiveSession
+        )
+
+        val result = toolsWithSession.prepareStartClass("María", 45)
+
+        assertTrue(result is SueOperationResult.Prepare.Success)
+        val action = (result as SueOperationResult.Prepare.Success).action as SuePendingAction.StartClass
+        assertEquals("Pablo López", action.activeConflictStudentName)
+        assertEquals("stu-1", action.studentId)
+    }
+
     // ──────────────────────────────────────────────────────────────────────────
     // prepareCreateStudent & executeCreateStudent
     // ──────────────────────────────────────────────────────────────────────────

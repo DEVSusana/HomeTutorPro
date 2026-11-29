@@ -4,6 +4,7 @@ import com.devsusana.hometutorpro.domain.entities.AgentStudentDetail
 import com.devsusana.hometutorpro.domain.entities.PaymentType
 import com.devsusana.hometutorpro.domain.entities.SueOperationResult
 import com.devsusana.hometutorpro.domain.entities.SuePendingAction
+import com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase
 import com.devsusana.hometutorpro.domain.usecases.IQueryStudentsForAgentUseCase
 
 /**
@@ -19,6 +20,31 @@ internal object StudentActionPreparer {
         val match = findStudentByName(studentName, queryStudentsUseCase)
             ?: return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.STUDENT_NOT_FOUND)
         return SueOperationResult.Prepare.Success(buildAction(match))
+    }
+
+    suspend fun prepareStartClass(
+        studentName: String,
+        durationMinutes: Int,
+        queryStudentsUseCase: IQueryStudentsForAgentUseCase,
+        getActiveSessionUseCase: IGetActiveSessionUseCase?
+    ): SueOperationResult.Prepare {
+        val match = findStudentByName(studentName, queryStudentsUseCase)
+            ?: return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.STUDENT_NOT_FOUND)
+        val activeSession = getActiveSessionUseCase?.invoke()?.getOrNull()?.takeIf { it.isOngoing }
+        val action = when {
+            activeSession != null && activeSession.studentId == match.studentId ->
+                SuePendingAction.StopClass(studentName = activeSession.studentName, studentId = activeSession.studentId)
+            activeSession != null ->
+                SuePendingAction.StartClass(
+                    studentName = match.name,
+                    studentId = match.studentId,
+                    durationMinutes = durationMinutes,
+                    activeConflictStudentName = activeSession.studentName
+                )
+            else ->
+                SuePendingAction.StartClass(match.name, match.studentId, durationMinutes)
+        }
+        return SueOperationResult.Prepare.Success(action)
     }
 
     fun prepareCreateStudent(

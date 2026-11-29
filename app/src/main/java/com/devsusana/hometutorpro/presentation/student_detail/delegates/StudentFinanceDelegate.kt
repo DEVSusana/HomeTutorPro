@@ -158,6 +158,7 @@ class StudentFinanceDelegate @Inject constructor(
 
             state.value = state.value.copy(
                 activeSessionStudentId = currentStudent.id,
+                activeSessionStudentName = currentStudent.name,
                 isLoading = false,
                 showStartClassDialog = false,
                 successMessage = application.getString(R.string.student_detail_success_class_started_deferred)
@@ -195,6 +196,7 @@ class StudentFinanceDelegate @Inject constructor(
             }
             state.value = state.value.copy(
                 activeSessionStudentId = null,
+                activeSessionStudentName = null,
                 isLoading = false,
                 successMessage = application.getString(messageRes)
             )
@@ -206,10 +208,11 @@ class StudentFinanceDelegate @Inject constructor(
         scope: CoroutineScope
     ) {
         scope.launch {
-            val activeId = getActiveSessionUseCase?.invoke()?.getOrNull()
-                ?.takeIf { it.isOngoing }
-                ?.studentId
-            state.value = state.value.copy(activeSessionStudentId = activeId)
+            val activeSession = getActiveSessionUseCase?.invoke()?.getOrNull()?.takeIf { it.isOngoing }
+            state.value = state.value.copy(
+                activeSessionStudentId = activeSession?.studentId,
+                activeSessionStudentName = activeSession?.studentName
+            )
         }
     }
 

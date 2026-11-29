@@ -44,6 +44,7 @@ data class StudentDetailState(
     // Start Class Dialog
     val showStartClassDialog: Boolean = false,
 
-    // Active session student ID for Start/Stop parity with widget
-    val activeSessionStudentId: String? = null
+    // Active session student ID & name for Start/Stop parity with widget
+    val activeSessionStudentId: String? = null,
+    val activeSessionStudentName: String? = null
 )

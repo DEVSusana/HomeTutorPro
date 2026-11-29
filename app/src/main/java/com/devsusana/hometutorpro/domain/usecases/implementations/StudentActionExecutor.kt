@@ -10,12 +10,16 @@ import com.devsusana.hometutorpro.domain.repository.AuthRepository
 import com.devsusana.hometutorpro.domain.repository.DateTimeProvider
 import com.devsusana.hometutorpro.domain.repository.IWidgetUpdater
 import com.devsusana.hometutorpro.domain.usecases.IAddToBalanceUseCase
+import com.devsusana.hometutorpro.domain.usecases.ICancelClassEndNotificationUseCase
+import com.devsusana.hometutorpro.domain.usecases.IConsolidateActiveSessionUseCase
 import com.devsusana.hometutorpro.domain.usecases.IDeleteStudentUseCase
+import com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase
 import com.devsusana.hometutorpro.domain.usecases.IGetStudentByIdUseCase
 import com.devsusana.hometutorpro.domain.usecases.IRegisterPaymentUseCase
 import com.devsusana.hometutorpro.domain.usecases.ISaveStudentUseCase
 import com.devsusana.hometutorpro.domain.usecases.IScheduleClassEndNotificationUseCase
 import com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase
+import com.devsusana.hometutorpro.domain.usecases.IStopActiveSessionUseCase
 import kotlinx.coroutines.flow.first
 
 /**
@@ -55,11 +59,25 @@ internal object StudentActionExecutor {
         startActiveSessionUseCase: IStartActiveSessionUseCase?,
         scheduleClassEndNotificationUseCase: IScheduleClassEndNotificationUseCase,
         dateTimeProvider: DateTimeProvider?,
-        widgetUpdater: IWidgetUpdater?
+        widgetUpdater: IWidgetUpdater?,
+        getActiveSessionUseCase: IGetActiveSessionUseCase? = null,
+        consolidateActiveSessionUseCase: IConsolidateActiveSessionUseCase? = null,
+        stopActiveSessionUseCase: IStopActiveSessionUseCase? = null,
+        cancelClassEndNotificationUseCase: ICancelClassEndNotificationUseCase? = null
     ): SueOperationResult.Execute {
         val professorId = authRepository.currentUser.value?.uid ?: return SueOperationResult.Execute.AuthError
         val student = getStudentByIdUseCase(professorId, action.studentId).first()
             ?: return SueOperationResult.Execute.Error(DomainError.StudentNotFound)
+
+        val existingSession = getActiveSessionUseCase?.invoke()?.getOrNull()?.takeIf { it.isOngoing }
+        if (existingSession != null) {
+            val consolidationResult = consolidateActiveSessionUseCase?.invoke(existingSession)
+            if (consolidationResult is Result.Error) {
+                return SueOperationResult.Execute.Error(consolidationResult.error)
+            }
+            stopActiveSessionUseCase?.invoke()
+            cancelClassEndNotificationUseCase?.invoke()
+        }
 
         val sessionStartTime = dateTimeProvider?.currentTimeMillis() ?: System.currentTimeMillis()
         val sessionResult = startActiveSessionUseCase?.invoke(
@@ -78,6 +96,25 @@ internal object StudentActionExecutor {
         }
         widgetUpdater?.updateWidget()
         scheduleClassEndNotificationUseCase(student.name, action.durationMinutes.toLong())
+        return SueOperationResult.Execute.Success(action)
+    }
+
+    suspend fun executeStopClass(
+        action: SuePendingAction.StopClass,
+        getActiveSessionUseCase: IGetActiveSessionUseCase?,
+        consolidateActiveSessionUseCase: IConsolidateActiveSessionUseCase?,
+        stopActiveSessionUseCase: IStopActiveSessionUseCase?,
+        cancelClassEndNotificationUseCase: ICancelClassEndNotificationUseCase?,
+        widgetUpdater: IWidgetUpdater?
+    ): SueOperationResult.Execute {
+        val activeSession = getActiveSessionUseCase?.invoke()?.getOrNull()
+        val consolidationResult = consolidateActiveSessionUseCase?.invoke(activeSession)
+        if (consolidationResult is Result.Error) {
+            return SueOperationResult.Execute.Error(consolidationResult.error)
+        }
+        stopActiveSessionUseCase?.invoke()
+        cancelClassEndNotificationUseCase?.invoke()
+        widgetUpdater?.updateWidget()
         return SueOperationResult.Execute.Success(action)
     }
 

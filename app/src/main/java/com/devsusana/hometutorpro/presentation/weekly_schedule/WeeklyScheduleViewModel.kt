@@ -112,14 +112,13 @@ class WeeklyScheduleViewModel @Inject constructor(
                 
                 minDelayJob.join()
 
-                val activeSessionStudentId = getActiveSessionUseCase?.invoke()?.getOrNull()
-                    ?.takeIf { it.isOngoing }
-                    ?.studentId
+                val activeSession = ClassSessionHelper.getActiveSession(getActiveSessionUseCase)
 
                 _state.update { 
                     it.copy(
                         schedulesByDay = groupedByDay,
-                        activeSessionStudentId = activeSessionStudentId,
+                        activeSessionStudentId = activeSession?.studentId,
+                        activeSessionStudentName = activeSession?.studentName,
                         isLoading = false
                     )
                 }
@@ -203,6 +202,7 @@ class WeeklyScheduleViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     activeSessionStudentId = if (result.isSuccess) result.activeSessionStudentId else it.activeSessionStudentId,
+                    activeSessionStudentName = if (result.isSuccess) result.activeSessionStudentName else it.activeSessionStudentName,
                     isLoading = false,
                     successMessage = if (result.isSuccess) result.message else null,
                     errorMessage = if (!result.isSuccess) result.message else null
@@ -227,6 +227,7 @@ class WeeklyScheduleViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     activeSessionStudentId = if (result.isSuccess) null else it.activeSessionStudentId,
+                    activeSessionStudentName = if (result.isSuccess) null else it.activeSessionStudentName,
                     isLoading = false,
                     successMessage = if (result.isSuccess) result.message else null,
                     errorMessage = if (!result.isSuccess) result.message else null
@@ -240,8 +241,13 @@ class WeeklyScheduleViewModel @Inject constructor(
      */
     fun refreshActiveSession() {
         viewModelScope.launch {
-            val activeId = ClassSessionHelper.getActiveStudentId(getActiveSessionUseCase)
-            _state.update { it.copy(activeSessionStudentId = activeId) }
+            val activeSession = ClassSessionHelper.getActiveSession(getActiveSessionUseCase)
+            _state.update {
+                it.copy(
+                    activeSessionStudentId = activeSession?.studentId,
+                    activeSessionStudentName = activeSession?.studentName
+                )
+            }
         }
     }
 
@@ -251,22 +257,11 @@ class WeeklyScheduleViewModel @Inject constructor(
     }
     
     fun openAddExtraClassDialog(studentId: String) {
-        _state.update { 
-            it.copy(
-                showExtraClassDialog = true,
-                selectedStudentIdForExtraClass = studentId,
-                showExceptionDialog = false // Close exception dialog
-            ) 
-        }
+        _state.update { it.copy(showExtraClassDialog = true, selectedStudentIdForExtraClass = studentId, showExceptionDialog = false) }
     }
 
     fun closeAddExtraClassDialog() {
-        _state.update { 
-            it.copy(
-                showExtraClassDialog = false,
-                selectedStudentIdForExtraClass = null
-            ) 
-        }
+        _state.update { it.copy(showExtraClassDialog = false, selectedStudentIdForExtraClass = null) }
     }
 
     fun saveExtraClass(date: Long, startTime: String, endTime: String, dayOfWeek: DayOfWeek) {
