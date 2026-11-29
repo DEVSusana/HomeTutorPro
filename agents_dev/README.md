@@ -112,10 +112,13 @@ python3 -m agents_dev --provider claude run --spec specs/negative_balance_calcul
 7. Once the Builder finishes, an independent **Blind Reviewer** (`core/blind_reviewer.py`) runs deterministic `Scope` and verification-command checks and audits the `git diff` against the spec in a fresh, tool-less session (pass `--no-blind-review` to skip).
 8. Finally, it displays the `git diff` and prompts for `(y/n)` to keep or revert.
 
-### C. Phase 3: End-to-End Feature Orchestrator (`orchestrate`)
+### C. Phase 3: End-to-End Feature Orchestrator (`orchestrate`) & Parallel Swarm (`swarm`)
 ```bash
-# Run full pipeline: spec check -> worktree -> Builder + BlindReviewer -> optional PR
+# Single spec: spec check -> worktree -> Builder (+ up to 3 read-only subagents) + BlindReviewer -> optional PR
 python3 -m agents_dev orchestrate --spec specs/my_feature.md --create-pr
+
+# Parallel swarm over multiple disjoint specs (validates non-overlapping Scopes first)
+python3 -m agents_dev swarm --specs specs/feat_a.md specs/feat_b.md --max-workers 2 --max-subagents 2
 ```
 
 ---
@@ -145,9 +148,11 @@ agents_dev/
 ├── ci/
 │   └── pr_review.py            # CI Executor: reviews PRs with unified_reviewer and posts clean reports
 ├── core/
-│   ├── engine.py               # Autonomous ReAct Builder loop with compilation/test self-healing
+│   ├── engine.py               # Autonomous ReAct Builder loop with compilation/test self-healing & subagents
+│   ├── subagent.py             # Read-only SubagentRunner for isolated codebase exploration
 │   ├── blind_reviewer.py       # Independent, read-only Blind Reviewer (Scope + deterministic checks + LLM audit)
 │   ├── orchestrator.py         # End-to-end orchestrator (spec -> worktree -> Builder + BlindReviewer -> optional PR)
+│   ├── swarm.py                # Parallel SwarmOrchestrator across disjoint worktrees
 │   ├── system_tools.py         # System tools: read_file, patch_file, write_new_file, run_command, list_files
 │   ├── skill_tools.py          # Bridge exposing Android skills as LLM tools
 │   └── interactive.py          # ask_human tool and interactive git diff confirmation gateway
@@ -177,9 +182,9 @@ agents_dev/
 │   ├── config.py               # Local AI client configuration (gitignored)
 │   └── config.example.py       # Safe configuration template
 ├── specs/                      # Generated technical specifications (.md)
-├── tests/                      # Unit test suite for the agent engine (31 tests)
+├── tests/                      # Unit test suite for the agent engine (38 tests)
 ├── mcp_server.py               # Zero-dependency MCP stdio server (check_hilt_bindings, check_code_metrics, list_specs)
-├── cli.py                      # Unified CLI (plan | run | review | orchestrate) with --provider, --model, --no-blind-review
+├── cli.py                      # Unified CLI (plan | run | review | orchestrate | swarm)
 ├── run.sh                      # Launcher with automatic virtual environment activation
 ├── requirements.txt            # Required Python dependencies (google-genai, anthropic, PyGithub)
 └── __main__.py                 # Entry point for modular execution: 'python3 -m agents_dev'

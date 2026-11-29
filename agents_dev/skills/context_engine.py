@@ -30,8 +30,10 @@ def classify_component(file_path: str, code: str = "") -> str:
         return COMPONENT_ROOM_ENTITY
     if "domain/entities/" in norm_path:
         return COMPONENT_DOMAIN_ENTITY
-    if "domain/usecases/implementations/sue/" in norm_path or (
-        "domain/usecases/" in norm_path and re.search(r"\binternal\s+(?:class|object)\b", code)
+    if (
+        "domain/usecases/implementations/sue/" in norm_path
+        or "SueAgentImpl.kt" in norm_path
+        or ("domain/usecases/" in norm_path and re.search(r"\binternal\s+(?:class|object)\b", code))
     ):
         return COMPONENT_INTERNAL_DELEGATE
     if "domain/usecases/" in norm_path or re.search(r"operator\s+fun\s+invoke", code):

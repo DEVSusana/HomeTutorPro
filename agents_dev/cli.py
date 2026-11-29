@@ -10,6 +10,7 @@ if AGENTS_DEV_DIR not in sys.path:
 from providers.base import BaseLLMProvider
 from core.engine import AgenticEngine
 from core.orchestrator import FeatureOrchestrator
+from core.swarm import SwarmOrchestrator
 from planner.spec_interviewer import SpecInterviewer
 
 
@@ -52,12 +53,14 @@ def main():
     # 1. Planning / Interview Mode
     plan_parser = subparsers.add_parser("plan", help="Phase 1: Interactive interview to define and lock the technical Spec (.md).")
     plan_parser.add_argument("idea", type=str, help="Initial idea or description of the feature or change.")
+    plan_parser.add_argument("--no-explorer", action="store_true", help="Skip initial read-only codebase explorer subagent.")
 
     # 2. Agentic Run Mode
     run_parser = subparsers.add_parser("run", help="Phase 2: Autonomous agentic loop with surgical precision and Gradle self-healing.")
     run_parser.add_argument("goal", nargs="?", default="", help="Direct objective to implement or refactor.")
     run_parser.add_argument("--spec", type=str, help="Path to the approved technical specification (.md) file.")
     run_parser.add_argument("--iterations", type=int, default=25, help="Maximum number of ReAct loop iterations (default: 25).")
+    run_parser.add_argument("--max-subagents", type=int, default=3, help="Maximum read-only subagents allowed per run (default: 3).")
     run_parser.add_argument("--no-blind-review", action="store_true", help="Skip the independent Blind Reviewer step after Builder finishes.")
 
     # 3. Skills Review Mode (Local CI)
@@ -71,6 +74,13 @@ def main():
     orch_parser.add_argument("--no-worktree", action="store_true", help="Run in current workspace instead of creating a worktree.")
     orch_parser.add_argument("--create-pr", action="store_true", help="Ask to push and open a GitHub PR after approval.")
     orch_parser.add_argument("--iterations", type=int, default=25, help="Maximum Builder iterations (default: 25).")
+
+    # 5. Parallel Swarm Mode
+    swarm_parser = subparsers.add_parser("swarm", help="Phase 4: Run multiple disjoint specs concurrently in isolated worktrees.")
+    swarm_parser.add_argument("--specs", nargs="+", required=True, help="List of approved spec (.md) files with disjoint Scopes.")
+    swarm_parser.add_argument("--max-workers", type=int, default=2, help="Maximum parallel worktree workers (default: 2).")
+    swarm_parser.add_argument("--iterations", type=int, default=25, help="Maximum Builder iterations per worker (default: 25).")
+    swarm_parser.add_argument("--max-subagents", type=int, default=2, help="Maximum read-only subagents per worker (default: 2).")
 
     args = parser.parse_args()
 
@@ -88,7 +98,7 @@ def main():
     print(f"🤖 Active Provider: {provider.__class__.__name__} | Model: {provider.model}")
 
     if args.subcommand == "plan":
-        interviewer = SpecInterviewer(provider=provider)
+        interviewer = SpecInterviewer(provider=provider, enable_explorer=not args.no_explorer)
         spec_path = interviewer.interview(args.idea)
         if spec_path:
             print(f"✅ Specification process completed successfully.")
@@ -105,6 +115,7 @@ def main():
             provider=provider,
             max_iterations=args.iterations,
             enable_blind_review=not args.no_blind_review,
+            max_subagents=args.max_subagents,
         )
         success = engine.run(goal=goal, spec_file=args.spec)
 
@@ -125,6 +136,23 @@ def main():
             print("\n🎉 Feature orchestration completed!")
         else:
             print("\n❌ Feature orchestration stopped or cancelled.")
+
+    elif args.subcommand == "swarm":
+        swarm = SwarmOrchestrator(
+            max_workers=args.max_workers,
+            max_iterations=args.iterations,
+            max_subagents=args.max_subagents,
+        )
+        try:
+            results = swarm.run(spec_files=args.specs, provider_name=args.provider, model=args.model)
+        except ValueError as exc:
+            print(f"❌ {exc}")
+            sys.exit(1)
+
+        print("\n=== Swarm Summary ===")
+        for res in results:
+            status = "PASS" if res.passed else "FAIL"
+            print(f"  [{status}] {res.spec_file} ({res.message})")
 
 
 if __name__ == "__main__":

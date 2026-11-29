@@ -7,12 +7,35 @@ from core.system_tools import SYSTEM_TOOLS, execute_system_tool, PROJECT_ROOT
 from core.skill_tools import SKILL_TOOLS, execute_skill_tool
 from core.interactive import INTERACTIVE_TOOLS, execute_interactive_tool, show_diff_and_confirm
 from core.blind_reviewer import BlindReviewer
+from core.subagent import SubagentRunner
+
+DELEGATE_SUBAGENT_TOOL = {
+    "name": "delegate_subagent",
+    "description": (
+        "Launch an isolated read-only subagent to explore files, usages, or tests during task analysis "
+        "without cluttering the main context window."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "role": {
+                "type": "string",
+                "description": "Short role title, e.g. 'Codebase Explorer' or 'Test Inspector'.",
+            },
+            "task": {
+                "type": "string",
+                "description": "Specific read-only research task and what file paths/facts to return.",
+            },
+        },
+        "required": ["role", "task"],
+    },
+}
 
 
 class AgenticEngine:
     """
     Universal Autonomous Agentic Engine based on the ReAct (Reason + Act) loop.
-    Governs autonomous execution, Gradle self-healing compilation/tests,
+    Governs autonomous execution, read-only subagent delegation, Gradle self-healing,
     independent Blind Reviewer verification, and final human confirmation.
     """
 
@@ -23,13 +46,18 @@ class AgenticEngine:
         enable_blind_review: bool = True,
         review_provider: Optional[BaseLLMProvider] = None,
         max_review_rounds: int = 1,
+        max_subagents: int = 3,
     ):
         self.provider = provider
         self.max_iterations = max_iterations
         self.enable_blind_review = enable_blind_review
         self.review_provider = review_provider or provider
         self.max_review_rounds = max_review_rounds
+        self.max_subagents = max(0, max_subagents)
+        self._subagents_used = 0
         self.tools = SYSTEM_TOOLS + SKILL_TOOLS + INTERACTIVE_TOOLS
+        if self.max_subagents > 0:
+            self.tools = self.tools + [DELEGATE_SUBAGENT_TOOL]
 
     def _load_project_guidelines(self) -> str:
         """Loads project architecture and business rules."""
@@ -95,6 +123,17 @@ You are running directly inside the user's project workspace.
 
     def _dispatch_tool(self, name: str, args: Dict[str, Any]) -> str:
         """Dispatches tool execution to the appropriate layer."""
+        if name == "delegate_subagent":
+            if self._subagents_used >= self.max_subagents:
+                return (
+                    f"Subagent limit reached ({self._subagents_used}/{self.max_subagents}). "
+                    "Proceed directly with your own tools."
+                )
+            self._subagents_used += 1
+            role = args.get("role", "Codebase Explorer")
+            task = args.get("task", "")
+            print(f"    🛰️ Launching subagent [{self._subagents_used}/{self.max_subagents}] ({role})...")
+            return SubagentRunner(provider=self.provider).run(role=role, task=task)
         if any(t["name"] == name for t in SYSTEM_TOOLS):
             return execute_system_tool(name, args)
         elif any(t["name"] == name for t in SKILL_TOOLS):
@@ -108,6 +147,7 @@ You are running directly inside the user's project workspace.
         """
         Executes the autonomous agentic loop until the goal is achieved.
         """
+        self._subagents_used = 0
         spec_content = None
         if spec_file:
             full_spec_path = os.path.join(PROJECT_ROOT, spec_file) if not os.path.isabs(spec_file) else spec_file

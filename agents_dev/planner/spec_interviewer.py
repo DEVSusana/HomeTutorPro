@@ -3,18 +3,20 @@ import re
 import unicodedata
 from typing import List, Dict, Any
 from providers.base import BaseLLMProvider
+from core.subagent import SubagentRunner
 from core.system_tools import PROJECT_ROOT
 
 
 class SpecInterviewer:
     """
     Specification Interview Engine (Phase 1: Think and Agree).
-    Interactively dialogues with the developer until all technical requirements
-    and architecture boundaries are clearly defined and approved.
+    Uses a read-only explorer subagent to inspect real codebase paths and interactively
+    dialogues with the developer until the spec contract is approved.
     """
 
-    def __init__(self, provider: BaseLLMProvider):
+    def __init__(self, provider: BaseLLMProvider, enable_explorer: bool = True):
         self.provider = provider
+        self.enable_explorer = enable_explorer
         self.specs_dir = os.path.join(PROJECT_ROOT, "specs")
         os.makedirs(self.specs_dir, exist_ok=True)
 
@@ -142,13 +144,39 @@ Your goal is to help the developer convert their feature idea into a crystal-cle
             slug = truncated.strip("_")
         return slug or "feature_spec"
 
+    def _explore_relevant_files(self, initial_idea: str) -> str:
+        """Runs a read-only explorer subagent to map real files before asking questions."""
+        if not self.enable_explorer:
+            return ""
+        print("🛰️ Exploring codebase with read-only subagent to ground Scope paths...")
+        task = (
+            f"Explore HomeTutorPro (app/src/main/java and app/src/test/java) to find existing files, "
+            f"entities, repositories, ViewModels/screens, and tests relevant to: '{initial_idea}'. "
+            "Return ONLY verified relative file paths and brief roles."
+        )
+        try:
+            return SubagentRunner(provider=self.provider, max_iterations=6).run(
+                role="Spec Codebase Explorer",
+                task=task,
+            )
+        except Exception:
+            return ""
+
     def interview(self, initial_idea: str) -> str:
         """
         Conducts the interactive interview with the developer until final approval.
         """
         system_prompt = self._build_interviewer_prompt()
+        explored_context = self._explore_relevant_files(initial_idea)
+        initial_prompt = f"I want to define the technical specification for this feature/task: '{initial_idea}'"
+        if explored_context:
+            initial_prompt += (
+                "\n\n### VERIFIED CODEBASE CONTEXT (from read-only explorer subagent):\n"
+                f"{explored_context}\n"
+                "Use these real file paths when proposing Scope and verification commands."
+            )
         messages: List[Dict[str, Any]] = [
-            {"role": "user", "content": f"I want to define the technical specification for this feature/task: '{initial_idea}'"}
+            {"role": "user", "content": initial_prompt}
         ]
 
         print("\n" + "📋" + "═" * 70)
