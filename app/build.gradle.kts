@@ -19,8 +19,8 @@ android {
         applicationId = "com.devsusana.hometutorpro"
         minSdk = 26
         targetSdk = 36
-        versionCode = 115
-        versionName = "1.1.4"
+        versionCode = 116
+        versionName = "1.1.5"
 
         testInstrumentationRunner = "com.devsusana.hometutorpro.CustomTestRunner"
 
