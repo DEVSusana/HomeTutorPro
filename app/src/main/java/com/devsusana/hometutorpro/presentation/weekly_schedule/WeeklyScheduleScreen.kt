@@ -36,6 +36,8 @@ import kotlinx.coroutines.launch
 
 import androidx.compose.material.icons.filled.Menu
 import com.devsusana.hometutorpro.navigation.LocalNavigationControl
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.tooling.preview.Preview
 import com.devsusana.hometutorpro.domain.entities.CalendarOccurrence
@@ -58,6 +60,10 @@ fun WeeklyScheduleScreen(
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshActiveSession()
+    }
     var isGridView by rememberSaveable { mutableStateOf(false) }
     var isMonthlyView by rememberSaveable { mutableStateOf(false) }
     var showStartClassDialog by rememberSaveable { mutableStateOf(false) }
@@ -142,7 +148,9 @@ fun WeeklyScheduleScreen(
                     selectedStudentName = studentName
                     showStartClassDialog = true
                 },
-                onAddExtraClass = viewModel::openAddExtraClassDialog
+                onAddExtraClass = viewModel::openAddExtraClassDialog,
+                isClassActive = state.activeSessionStudentId == selectedSchedule.student.id,
+                onStopClass = viewModel::stopClass
             )
         }
     }

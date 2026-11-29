@@ -352,10 +352,10 @@ class StudentToolsTest {
     }
 
     @Test
-    fun `executeStartClass updates balance and schedules notification`() = runTest {
+    fun `executeStartClass defers billing and schedules notification`() = runTest {
         every { authRepository.currentUser } returns MutableStateFlow(User(uid = "prof-1", email = "test@example.com", displayName = "Professor"))
         coEvery { getStudentByIdUseCase("prof-1", "stu-1") } returns flowOf(fullStudent)
-        coEvery { saveStudentUseCase("prof-1", any()) } returns Result.Success("stu-1")
+        coEvery { startActiveSessionUseCase(any()) } returns Result.Success(Unit)
 
         val action = SuePendingAction.StartClass(
             studentName = "María García",
@@ -366,12 +366,10 @@ class StudentToolsTest {
         val result = studentTools.executeStartClass(action)
 
         assertTrue(result is SueOperationResult.Execute.Success)
-        // 60 minutes of Maria (15.0 per hour) adds 15.0 to her balance (40.0 + 15.0 = 55.0)
-        coVerify { saveStudentUseCase("prof-1", withArg {
-            assertEquals(55.0, it.pendingBalance, 0.001)
-        })}
+        // Billing is deferred until 15 min have elapsed
+        coVerify(exactly = 0) { saveStudentUseCase(any(), any()) }
         coVerify { scheduleClassEndNotificationUseCase("María García", 60L) }
-        coVerify { startActiveSessionUseCase(match { it.studentId == "stu-1" && it.isBilled }) }
+        coVerify { startActiveSessionUseCase(match { it.studentId == "stu-1" && !it.isBilled }) }
     }
 
     // ──────────────────────────────────────────────────────────────────────────

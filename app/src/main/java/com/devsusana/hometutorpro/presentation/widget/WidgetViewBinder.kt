@@ -233,7 +233,8 @@ object WidgetViewBinder {
                 views.setViewVisibility(R.id.btn_widget_navigate, View.GONE)
             }
 
-            if (isActionsEnabled) {
+            val isToday = nextClass.date == LocalDate.now()
+            if (isActionsEnabled && isToday) {
                 views.setViewVisibility(R.id.btn_start_class, View.VISIBLE)
 
                 // Calculate duration in minutes safely
@@ -254,6 +255,7 @@ object WidgetViewBinder {
                     putExtra(ClassTimerWidget.EXTRA_STUDENT_ID, nextClass.student.id)
                     putExtra(ClassTimerWidget.EXTRA_STUDENT_NAME, nextClass.student.name)
                     putExtra(ClassTimerWidget.EXTRA_DURATION_MINUTES, durationMinutes)
+                    putExtra(ClassTimerWidget.EXTRA_SCHEDULED_DATE, nextClass.date.toString())
                     if (!currentTutorId.isNullOrBlank()) {
                         putExtra(ClassTimerWidget.EXTRA_TUTOR_ID, currentTutorId)
                     }
@@ -266,7 +268,7 @@ object WidgetViewBinder {
                 )
                 views.setOnClickPendingIntent(R.id.btn_start_class, pendingStartIntent)
             } else {
-                // Actions disabled remotely via kill-switch: hide start button, tapping card opens main app
+                // Actions disabled remotely or class is on a future day: hide start button
                 views.setViewVisibility(R.id.btn_start_class, View.GONE)
             }
         } else {

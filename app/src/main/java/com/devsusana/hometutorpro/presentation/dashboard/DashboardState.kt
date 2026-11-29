@@ -15,6 +15,7 @@ data class DashboardState(
     val showExceptionDialog: Boolean = false,
     val selectedSchedule: WeeklyScheduleItem.Regular? = null,
     val allSchedules: List<WeeklyScheduleItem.Regular> = emptyList(),
+    val activeSessionStudentId: String? = null,
     val successMessage: String? = null,
     val errorMessage: String? = null
 )

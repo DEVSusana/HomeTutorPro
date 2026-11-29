@@ -24,7 +24,7 @@ interface IStudentFinanceDelegate {
     )
 
     /**
-     * Starts a class for the student, atomically adding the computed cost to the pending balance.
+     * Starts a class for the student, deferring billing until the 15-minute threshold.
      *
      * @param professorId the professor's ID
      * @param studentId the student's ID
@@ -36,6 +36,22 @@ interface IStudentFinanceDelegate {
         professorId: String,
         studentId: String,
         duration: Int,
+        state: MutableStateFlow<StudentDetailState>,
+        scope: CoroutineScope
+    )
+
+    /**
+     * Stops an ongoing active class session, applying the 15-minute billing rule.
+     */
+    fun stopClass(
+        state: MutableStateFlow<StudentDetailState>,
+        scope: CoroutineScope
+    )
+
+    /**
+     * Refreshes the currently active session student ID in [state].
+     */
+    fun refreshActiveSession(
         state: MutableStateFlow<StudentDetailState>,
         scope: CoroutineScope
     )

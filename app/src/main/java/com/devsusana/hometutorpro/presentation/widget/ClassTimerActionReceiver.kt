@@ -140,6 +140,20 @@ class ClassTimerActionReceiver : BroadcastReceiver() {
             return
         }
 
+        // Prevent starting a future-day class prematurely from the widget
+        val scheduledDateStr = intent.getStringExtra(ClassTimerWidget.EXTRA_SCHEDULED_DATE)
+        if (!scheduledDateStr.isNullOrBlank()) {
+            val scheduledDate = try {
+                java.time.LocalDate.parse(scheduledDateStr)
+            } catch (_: Exception) {
+                null
+            }
+            if (scheduledDate != null && scheduledDate.isAfter(java.time.LocalDate.now())) {
+                SafeLogger.w(TAG, "Cannot start class: Scheduled date $scheduledDate is in the future")
+                return
+            }
+        }
+
         val student = getStudentByIdUseCase(tutorId, explicitStudentId).firstOrNull()
         if (student == null) {
             SafeLogger.w(TAG, "Cannot start class: Student $explicitStudentId not found")

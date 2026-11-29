@@ -183,63 +183,70 @@ class StudentFinanceDelegateTest {
     // ============================================================================
 
     @Test
-    fun `startClass adds correct amount to balance for 60 minutes`() = testScope.runTest {
-        // Given — 7€/hour, 60 min = 7€
+    fun `startClass defers billing and sets activeSessionStudentId`() = testScope.runTest {
+        val startActiveSession: com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase = mockk()
+        coEvery { startActiveSession(any()) } returns Result.Success(Unit)
+        val customDelegate = StudentFinanceDelegate(
+            registerPaymentUseCase,
+            addToBalanceUseCase,
+            updateBalanceUseCase,
+            saveStudentUseCase,
+            application,
+            startActiveSessionUseCase = startActiveSession
+        )
         val state = MutableStateFlow(StudentDetailState(student = testStudent.copy(pendingBalance = 0.0)))
-        coEvery { addToBalanceUseCase("prof1", "1", 7.0) } returns Result.Success(Unit)
 
         // When
-        delegate.startClass("prof1", "1", 60, state, this)
+        customDelegate.startClass("prof1", "1", 60, state, this)
         testDispatcher.scheduler.advanceUntilIdle()
 
-        // Then
-        assertEquals(7.0, state.value.student!!.pendingBalance, 0.001)
-        assertNotNull(state.value.student!!.lastClassDate)
-    }
-
-    @Test
-    fun `startClass adds correct amount to balance for 90 minutes`() = testScope.runTest {
-        // Given — 7€/hour, 90 min = 10.5€
-        val state = MutableStateFlow(StudentDetailState(student = testStudent.copy(pendingBalance = 0.0)))
-        coEvery { addToBalanceUseCase("prof1", "1", 10.5) } returns Result.Success(Unit)
-
-        // When
-        delegate.startClass("prof1", "1", 90, state, this)
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        // Then
-        assertEquals(10.5, state.value.student!!.pendingBalance, 0.001)
-    }
-
-    @Test
-    fun `startClass does not overwrite lastPaymentDate`() = testScope.runTest {
-        // Given — student has an existing lastPaymentDate
-        val paymentDate = 1707868800000L // Feb 14, 2024
-        val studentWithPayment = testStudent.copy(lastPaymentDate = paymentDate, pendingBalance = 0.0)
-        val state = MutableStateFlow(StudentDetailState(student = studentWithPayment))
-        coEvery { addToBalanceUseCase("prof1", "1", 7.0) } returns Result.Success(Unit)
-
-        // When
-        delegate.startClass("prof1", "1", 60, state, this)
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        // Then — lastPaymentDate must be preserved
-        assertEquals(paymentDate, state.value.student!!.lastPaymentDate)
-    }
-
-    @Test
-    fun `startClass uses atomic addToBalance instead of full entity save`() = testScope.runTest {
-        // Given
-        val state = MutableStateFlow(StudentDetailState(student = testStudent.copy(pendingBalance = 0.0)))
-        coEvery { addToBalanceUseCase("prof1", "1", 7.0) } returns Result.Success(Unit)
-
-        // When
-        delegate.startClass("prof1", "1", 60, state, this)
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        // Then — saveStudentUseCase should NOT be called (atomic operation used instead)
+        // Then: balance and lastClassDate are NOT modified immediately
+        assertEquals(0.0, state.value.student!!.pendingBalance, 0.001)
+        assertEquals("1", state.value.activeSessionStudentId)
+        coVerify(exactly = 0) { addToBalanceUseCase(any(), any(), any()) }
         coVerify(exactly = 0) { saveStudentUseCase(any(), any()) }
-        coVerify(exactly = 1) { addToBalanceUseCase("prof1", "1", 7.0) }
+        coVerify(exactly = 1) { startActiveSession(match { !it.isBilled && it.durationMinutes == 60L }) }
+    }
+
+    @Test
+    fun `stopClass clears activeSessionStudentId and skips billing when unbilled`() = testScope.runTest {
+        val getActiveSession: com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase = mockk()
+        val consolidateActiveSession: com.devsusana.hometutorpro.domain.usecases.IConsolidateActiveSessionUseCase = mockk()
+        val stopActiveSession: com.devsusana.hometutorpro.domain.usecases.IStopActiveSessionUseCase = mockk()
+        val cancelNotification: com.devsusana.hometutorpro.domain.usecases.ICancelClassEndNotificationUseCase = mockk(relaxed = true)
+        val session = com.devsusana.hometutorpro.domain.entities.ActiveSession(
+            studentId = "1",
+            studentName = "Test Student",
+            startTimeMillis = System.currentTimeMillis(),
+            durationMinutes = 60L,
+            isOngoing = true,
+            tutorId = "prof1",
+            isBilled = false
+        )
+        coEvery { getActiveSession() } returns Result.Success(session)
+        coEvery { consolidateActiveSession(session) } returns Result.Success(false)
+        coEvery { stopActiveSession() } returns Result.Success(Unit)
+
+        val customDelegate = StudentFinanceDelegate(
+            registerPaymentUseCase,
+            addToBalanceUseCase,
+            updateBalanceUseCase,
+            saveStudentUseCase,
+            application,
+            stopActiveSessionUseCase = stopActiveSession,
+            getActiveSessionUseCase = getActiveSession,
+            consolidateActiveSessionUseCase = consolidateActiveSession,
+            cancelClassEndNotificationUseCase = cancelNotification
+        )
+        val state = MutableStateFlow(StudentDetailState(student = testStudent, activeSessionStudentId = "1"))
+
+        customDelegate.stopClass(state, this)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(null, state.value.activeSessionStudentId)
+        coVerify(exactly = 1) { consolidateActiveSession(session) }
+        coVerify(exactly = 1) { stopActiveSession() }
+        verify(exactly = 1) { cancelNotification() }
     }
 
     @Test
@@ -257,23 +264,33 @@ class StudentFinanceDelegateTest {
     }
 
     @Test
-    fun `startClass error does not modify balance`() = testScope.runTest {
-        // Given
+    fun `startClass error does not set activeSessionStudentId`() = testScope.runTest {
+        val startActiveSession: com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase = mockk()
+        coEvery { startActiveSession(any()) } returns Result.Error(DomainError.Unknown)
+        val customDelegate = StudentFinanceDelegate(
+            registerPaymentUseCase,
+            addToBalanceUseCase,
+            updateBalanceUseCase,
+            saveStudentUseCase,
+            application,
+            startActiveSessionUseCase = startActiveSession
+        )
         val state = MutableStateFlow(StudentDetailState(student = testStudent.copy(pendingBalance = 56.0)))
-        coEvery { addToBalanceUseCase("prof1", "1", 7.0) } returns Result.Error(DomainError.Unknown)
 
         // When
-        delegate.startClass("prof1", "1", 60, state, this)
+        customDelegate.startClass("prof1", "1", 60, state, this)
         testDispatcher.scheduler.advanceUntilIdle()
 
-        // Then — balance unchanged
+        // Then — balance unchanged and activeSessionStudentId remains null
         assertEquals(56.0, state.value.student!!.pendingBalance, 0.001)
+        assertEquals(null, state.value.activeSessionStudentId)
         assertNotNull(state.value.errorMessage)
     }
 
     @Test
     fun `startClass invokes startActiveSessionUseCase and scheduleNotification when provided`() = testScope.runTest {
-        val startActiveSession: com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase = mockk(relaxed = true)
+        val startActiveSession: com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase = mockk()
+        coEvery { startActiveSession(any()) } returns Result.Success(Unit)
         val scheduleNotification: com.devsusana.hometutorpro.domain.usecases.IScheduleClassEndNotificationUseCase = mockk(relaxed = true) {
             every { this@mockk.invoke(any(), any()) } returns true
         }
@@ -287,12 +304,11 @@ class StudentFinanceDelegateTest {
             startActiveSessionUseCase = startActiveSession
         )
         val state = MutableStateFlow(StudentDetailState(student = testStudent.copy(pendingBalance = 0.0)))
-        coEvery { addToBalanceUseCase("prof1", "1", 7.0) } returns Result.Success(Unit)
 
         customDelegate.startClass("prof1", "1", 60, state, this)
         testDispatcher.scheduler.advanceUntilIdle()
 
-        coVerify(exactly = 1) { startActiveSession(match { it.studentId == "1" && it.tutorId == "prof1" && it.durationMinutes == 60L }) }
+        coVerify(exactly = 1) { startActiveSession(match { it.studentId == "1" && it.tutorId == "prof1" && it.durationMinutes == 60L && !it.isBilled }) }
         verify(exactly = 1) { scheduleNotification("Test Student", 60L) }
     }
 

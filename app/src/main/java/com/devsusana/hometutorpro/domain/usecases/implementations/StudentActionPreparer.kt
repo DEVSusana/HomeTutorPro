@@ -1,0 +1,125 @@
+package com.devsusana.hometutorpro.domain.usecases.implementations
+
+import com.devsusana.hometutorpro.domain.entities.AgentStudentDetail
+import com.devsusana.hometutorpro.domain.entities.PaymentType
+import com.devsusana.hometutorpro.domain.entities.SueOperationResult
+import com.devsusana.hometutorpro.domain.entities.SuePendingAction
+import com.devsusana.hometutorpro.domain.usecases.IQueryStudentsForAgentUseCase
+
+/**
+ * Internal helper that validates and prepares confirmation actions for [StudentTools].
+ */
+internal object StudentActionPreparer {
+
+    suspend fun prepareForStudent(
+        studentName: String,
+        queryStudentsUseCase: IQueryStudentsForAgentUseCase,
+        buildAction: (AgentStudentDetail) -> SuePendingAction
+    ): SueOperationResult.Prepare {
+        val match = findStudentByName(studentName, queryStudentsUseCase)
+            ?: return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.STUDENT_NOT_FOUND)
+        return SueOperationResult.Prepare.Success(buildAction(match))
+    }
+
+    fun prepareCreateStudent(
+        name: String,
+        course: String,
+        subjects: String,
+        pricePerHour: Double
+    ): SueOperationResult.Prepare {
+        if (name.isBlank()) {
+            return SueOperationResult.Prepare.Error(
+                SueOperationResult.ErrorType.UNKNOWN,
+                "El nombre del alumno no puede estar vacío."
+            )
+        }
+        if (pricePerHour <= 0) {
+            return SueOperationResult.Prepare.Error(
+                SueOperationResult.ErrorType.UNKNOWN,
+                "El precio por hora debe ser mayor que cero."
+            )
+        }
+        return SueOperationResult.Prepare.Success(
+            SuePendingAction.CreateStudent(name = name, course = course, subjects = subjects, pricePerHour = pricePerHour)
+        )
+    }
+
+    suspend fun prepareUpdateAddressAction(
+        studentName: String,
+        address: String,
+        queryStudentsUseCase: IQueryStudentsForAgentUseCase
+    ): SueOperationResult.Prepare {
+        val match = findStudentByName(studentName, queryStudentsUseCase)
+            ?: return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.STUDENT_NOT_FOUND)
+        if (address.isBlank()) {
+            return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.UNKNOWN, "La dirección no puede estar vacía.")
+        }
+        val finalAddress = if (match.address.isNotBlank() &&
+            (address.startsWith("Portero:", ignoreCase = true) ||
+                address.startsWith("Código:", ignoreCase = true) ||
+                address.startsWith("Telefonillo:", ignoreCase = true) ||
+                address.startsWith("Intercom:", ignoreCase = true) ||
+                address.startsWith("Timbre:", ignoreCase = true)) &&
+            !match.address.contains(address, ignoreCase = true)
+        ) {
+            "${match.address.trim().trimEnd(',')}, $address"
+        } else {
+            address
+        }
+        return SueOperationResult.Prepare.Success(
+            SuePendingAction.UpdateStudentAddress(studentId = match.studentId, studentName = match.name, address = finalAddress)
+        )
+    }
+
+    suspend fun prepareUpdatePriceAction(
+        studentName: String,
+        pricePerHour: Double,
+        queryStudentsUseCase: IQueryStudentsForAgentUseCase
+    ): SueOperationResult.Prepare {
+        if (pricePerHour <= 0.0 || pricePerHour > 500.0) {
+            return SueOperationResult.Prepare.Error(
+                SueOperationResult.ErrorType.UNKNOWN,
+                "El precio por hora debe ser un valor válido mayor que cero."
+            )
+        }
+        return prepareForStudent(studentName, queryStudentsUseCase) {
+            SuePendingAction.UpdateStudentPrice(it.studentId, it.name, pricePerHour)
+        }
+    }
+
+    suspend fun prepareUpdatePhoneAction(
+        studentName: String,
+        phone: String,
+        queryStudentsUseCase: IQueryStudentsForAgentUseCase
+    ): SueOperationResult.Prepare {
+        val cleanPhone = phone.trim()
+        if (cleanPhone.isBlank()) {
+            return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.UNKNOWN, "El teléfono no puede estar vacío.")
+        }
+        return prepareForStudent(studentName, queryStudentsUseCase) {
+            SuePendingAction.UpdateStudentPhone(it.studentId, it.name, cleanPhone)
+        }
+    }
+
+    suspend fun prepareUpdateCourseAction(
+        studentName: String,
+        course: String,
+        queryStudentsUseCase: IQueryStudentsForAgentUseCase
+    ): SueOperationResult.Prepare {
+        val cleanCourse = course.trim()
+        if (cleanCourse.isBlank()) {
+            return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.UNKNOWN, "El curso no puede estar vacío.")
+        }
+        return prepareForStudent(studentName, queryStudentsUseCase) {
+            SuePendingAction.UpdateStudentCourse(it.studentId, it.name, cleanCourse)
+        }
+    }
+
+    private suspend fun findStudentByName(
+        studentName: String,
+        queryStudentsUseCase: IQueryStudentsForAgentUseCase
+    ): AgentStudentDetail? {
+        val results = queryStudentsUseCase.searchByName(studentName)
+        return results.firstOrNull { it.name.lowercase().contains(studentName.lowercase()) }
+    }
+}

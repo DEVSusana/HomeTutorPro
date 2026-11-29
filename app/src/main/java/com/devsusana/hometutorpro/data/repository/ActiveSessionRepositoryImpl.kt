@@ -118,7 +118,7 @@ class ActiveSessionRepositoryImpl internal constructor(
                 .putLong(KEY_DURATION_MINUTES, session.durationMinutes)
                 .putString(KEY_TUTOR_ID, session.tutorId)
                 .putBoolean(KEY_IS_BILLED, session.isBilled)
-                .apply()
+                .commit()
             com.devsusana.hometutorpro.domain.core.Result.Success(Unit)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -134,7 +134,7 @@ class ActiveSessionRepositoryImpl internal constructor(
 
     override suspend fun markSessionAsBilled(): com.devsusana.hometutorpro.domain.core.Result<Unit, com.devsusana.hometutorpro.domain.core.DomainError> = withContext(ioDispatcher) {
         try {
-            prefs.edit().putBoolean(KEY_IS_BILLED, true).apply()
+            prefs.edit().putBoolean(KEY_IS_BILLED, true).commit()
             com.devsusana.hometutorpro.domain.core.Result.Success(Unit)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -146,7 +146,7 @@ class ActiveSessionRepositoryImpl internal constructor(
 
     private fun clearSessionSync(): com.devsusana.hometutorpro.domain.core.Result<Unit, com.devsusana.hometutorpro.domain.core.DomainError> {
         return try {
-            prefs.edit().clear().apply()
+            prefs.edit().clear().commit()
             com.devsusana.hometutorpro.domain.core.Result.Success(Unit)
         } catch (e: Exception) {
             SafeLogger.e(TAG, "Failed to clear active session: ${e.message}", e)

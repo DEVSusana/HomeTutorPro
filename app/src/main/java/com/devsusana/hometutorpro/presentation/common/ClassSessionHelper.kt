@@ -1,0 +1,116 @@
+package com.devsusana.hometutorpro.presentation.common
+
+import android.app.Application
+import com.devsusana.hometutorpro.R
+import com.devsusana.hometutorpro.domain.core.DomainError
+import com.devsusana.hometutorpro.domain.core.Result
+import com.devsusana.hometutorpro.domain.entities.ActiveSession
+import com.devsusana.hometutorpro.domain.entities.Student
+import com.devsusana.hometutorpro.domain.usecases.ICancelClassEndNotificationUseCase
+import com.devsusana.hometutorpro.domain.usecases.IConsolidateActiveSessionUseCase
+import com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase
+import com.devsusana.hometutorpro.domain.usecases.IScheduleClassEndNotificationUseCase
+import com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase
+import com.devsusana.hometutorpro.domain.usecases.IStopActiveSessionUseCase
+import com.devsusana.hometutorpro.presentation.widget.ClassTimerWidget
+
+/**
+ * Shared helper for starting, stopping, and querying active tutoring class sessions
+ * from presentation ViewModels with uniform 15-minute deferred billing and widget sync.
+ */
+object ClassSessionHelper {
+
+    data class SessionActionResult(
+        val isSuccess: Boolean,
+        val activeSessionStudentId: String?,
+        val message: String
+    )
+
+    /**
+     * Starts an active class session for [student] with deferred billing (`isBilled = false`),
+     * updates the home screen widget, and schedules the end-of-class notification.
+     */
+    suspend fun startClassSession(
+        tutorId: String,
+        student: Student,
+        durationMinutes: Int,
+        startActiveSessionUseCase: IStartActiveSessionUseCase?,
+        scheduleClassEndNotificationUseCase: IScheduleClassEndNotificationUseCase,
+        application: Application
+    ): SessionActionResult {
+        val sessionResult = startActiveSessionUseCase?.invoke(
+            ActiveSession(
+                studentId = student.id,
+                studentName = student.name,
+                startTimeMillis = System.currentTimeMillis(),
+                durationMinutes = durationMinutes.toLong(),
+                isOngoing = true,
+                tutorId = tutorId,
+                isBilled = false
+            )
+        )
+        if (sessionResult is Result.Error<*>) {
+            return SessionActionResult(
+                isSuccess = false,
+                activeSessionStudentId = null,
+                message = application.getString(R.string.student_detail_error_unexpected)
+            )
+        }
+        ClassTimerWidget.updateWidget(application)
+        scheduleClassEndNotificationUseCase(student.name, durationMinutes.toLong())
+        return SessionActionResult(
+            isSuccess = true,
+            activeSessionStudentId = student.id,
+            message = application.getString(R.string.student_detail_success_class_started_deferred)
+        )
+    }
+
+    /**
+     * Stops the ongoing active class session, consolidating billing only if at least 15 minutes
+     * have elapsed, cancelling pending notifications, and updating the home screen widget.
+     */
+    suspend fun stopClassSession(
+        getActiveSessionUseCase: IGetActiveSessionUseCase?,
+        consolidateActiveSessionUseCase: IConsolidateActiveSessionUseCase?,
+        stopActiveSessionUseCase: IStopActiveSessionUseCase?,
+        cancelClassEndNotificationUseCase: ICancelClassEndNotificationUseCase?,
+        application: Application
+    ): SessionActionResult {
+        val activeSession = getActiveSessionUseCase?.invoke()?.getOrNull()
+        val consolidationResult = consolidateActiveSessionUseCase?.invoke(activeSession)
+            ?: Result.Success(false)
+
+        if (consolidationResult is Result.Error<*>) {
+            return SessionActionResult(
+                isSuccess = false,
+                activeSessionStudentId = activeSession?.studentId,
+                message = application.getString(R.string.student_detail_error_update_balance_failed)
+            )
+        }
+
+        val wasBilled = (consolidationResult as? Result.Success)?.data == true
+        stopActiveSessionUseCase?.invoke()
+        cancelClassEndNotificationUseCase?.invoke()
+        ClassTimerWidget.updateWidget(application)
+
+        val messageRes = if (wasBilled) {
+            R.string.student_detail_success_class_stopped_billed
+        } else {
+            R.string.student_detail_success_class_stopped_unbilled
+        }
+        return SessionActionResult(
+            isSuccess = true,
+            activeSessionStudentId = null,
+            message = application.getString(messageRes)
+        )
+    }
+
+    /**
+     * Returns the student ID of the currently ongoing active session, or null if none.
+     */
+    suspend fun getActiveStudentId(getActiveSessionUseCase: IGetActiveSessionUseCase?): String? {
+        return getActiveSessionUseCase?.invoke()?.getOrNull()
+            ?.takeIf { it.isOngoing }
+            ?.studentId
+    }
+}

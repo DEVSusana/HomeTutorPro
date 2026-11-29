@@ -163,6 +163,23 @@ class ClassTimerActionReceiverRobolectricTest {
     }
 
     @Test
+    fun `start class scheduled for future date aborts safely and does not start session`() = runTest {
+        val tomorrow = java.time.LocalDate.now().plusDays(1).toString()
+        val intent = Intent(ClassTimerActionReceiver.ACTION_START_CLASS).apply {
+            putExtra(ClassTimerWidget.EXTRA_STUDENT_ID, "student_pablo")
+            putExtra(ClassTimerWidget.EXTRA_DURATION_MINUTES, 60L)
+            putExtra(ClassTimerWidget.EXTRA_SCHEDULED_DATE, tomorrow)
+        }
+
+        receiver.handleStartClass(context, intent)
+
+        coVerify(exactly = 0) {
+            startActiveSessionUseCase(any())
+            addToBalanceUseCase(any(), any(), any())
+        }
+    }
+
+    @Test
     fun `stop class before 15 minutes does not charge balance and stops active session`() = runTest {
         val recentSession = ActiveSession(
             studentId = "student_pablo",

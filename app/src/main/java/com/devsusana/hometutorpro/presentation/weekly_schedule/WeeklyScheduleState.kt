@@ -45,5 +45,6 @@ data class WeeklyScheduleState(
     val successMessage: String? = null,
     val errorMessage: String? = null,
     val showExtraClassDialog: Boolean = false,
-    val selectedStudentIdForExtraClass: String? = null
+    val selectedStudentIdForExtraClass: String? = null,
+    val activeSessionStudentId: String? = null
 )

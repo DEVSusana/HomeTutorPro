@@ -63,6 +63,7 @@ class StudentDetailViewModel @Inject constructor(
                                 if (_state.value.schedules.isEmpty()) {
                                     scheduleDelegate.loadSchedules(user.uid, studentId, _state, viewModelScope)
                                 }
+                                financeDelegate.refreshActiveSession(_state, viewModelScope)
                                 if (_state.value.sharedResources.isEmpty()) {
                                     resourceDelegate.loadSharedResources(user.uid, studentId, _state, viewModelScope)
                                 }
@@ -78,6 +79,10 @@ class StudentDetailViewModel @Inject constructor(
         }
     }
 
+    fun refreshActiveSession() {
+        financeDelegate.refreshActiveSession(_state, viewModelScope)
+    }
+
     fun onEvent(event: StudentDetailEvent) {
         val student = _state.value.student ?: return
         when (event) {
@@ -90,6 +95,7 @@ class StudentDetailViewModel @Inject constructor(
             StudentDetailEvent.SaveBalance -> saveBalance()
             is StudentDetailEvent.RegisterPayment -> financeDelegate.registerPayment(student.professorId, student.id, event.amount, event.type, _state, viewModelScope)
             is StudentDetailEvent.StartClass -> financeDelegate.startClass(student.professorId, student.id, event.durationMinutes, _state, viewModelScope)
+            StudentDetailEvent.StopClass -> financeDelegate.stopClass(_state, viewModelScope)
             is StudentDetailEvent.SaveSchedule -> scheduleDelegate.saveSchedule(student.professorId, student.id, event.schedule, _state, viewModelScope)
             is StudentDetailEvent.DeleteSchedule -> scheduleDelegate.deleteSchedule(student.professorId, student.id, event.scheduleId, _state, viewModelScope)
             StudentDetailEvent.ClearFeedback -> _state.value = _state.value.copy(successMessage = null, errorMessage = null)
@@ -212,22 +218,10 @@ class StudentDetailViewModel @Inject constructor(
     }
 
     private suspend fun savePendingSchedules(student: Student) {
-        val pendingSchedules = _state.value.pendingSchedules
-        val failedSchedules = mutableListOf<Schedule>()
-        var hasConflicts = false
-
-        if (pendingSchedules.isNotEmpty()) {
-            pendingSchedules.forEach { schedule ->
-                when (saveScheduleUseCase(student.professorId, student.id, schedule)) {
-                    is Result.Success -> {}
-                    is Result.Error -> {
-                        hasConflicts = true
-                        failedSchedules.add(schedule)
-                    }
-                }
-            }
+        val failedSchedules = _state.value.pendingSchedules.filter { schedule ->
+            saveScheduleUseCase(student.professorId, student.id, schedule) is Result.Error
         }
-
+        val hasConflicts = failedSchedules.isNotEmpty()
         _state.value = _state.value.copy(
             student = student,
             isStudentSaved = true,
@@ -242,23 +236,19 @@ class StudentDetailViewModel @Inject constructor(
     private fun deleteStudent() {
         viewModelScope.launch {
             val student = _state.value.student ?: return@launch
-            if (student.id.isNotEmpty()) {
-                _state.value = _state.value.copy(isLoading = true)
-                when (deleteStudentUseCase(student.professorId, student.id)) {
-                    is Result.Success<*> -> {
-                        _state.value = _state.value.copy(
-                            isStudentDeleted = true,
-                            isLoading = false,
-                            successMessage = application.getString(R.string.student_detail_success_student_deleted)
-                        )
-                    }
-                    is Result.Error<*> -> {
-                        _state.value = _state.value.copy(
-                            isLoading = false,
-                            errorMessage = application.getString(R.string.student_detail_error_delete_failed)
-                        )
-                    }
-                }
+            if (student.id.isEmpty()) return@launch
+            _state.value = _state.value.copy(isLoading = true)
+            val result = deleteStudentUseCase(student.professorId, student.id)
+            _state.value = when (result) {
+                is Result.Success<*> -> _state.value.copy(
+                    isStudentDeleted = true,
+                    isLoading = false,
+                    successMessage = application.getString(R.string.student_detail_success_student_deleted)
+                )
+                is Result.Error<*> -> _state.value.copy(
+                    isLoading = false,
+                    errorMessage = application.getString(R.string.student_detail_error_delete_failed)
+                )
             }
         }
     }

@@ -117,6 +117,10 @@
     <string name="student_detail_collect_cash">Collect (Cash)</string>
     <string name="student_detail_collect_bizum">Collect (Bizum)</string>
     <string name="student_detail_start_class">Start Class</string>
+    <string name="student_detail_stop_class">Stop Class</string>
+    <string name="student_detail_success_class_started_deferred">Class started! Billing will consolidate after 15 min.</string>
+    <string name="student_detail_success_class_stopped_unbilled">Class stopped before 15 min (not billed or counted)</string>
+    <string name="student_detail_success_class_stopped_billed">Class finished and billed</string>
     <string name="student_detail_create_student">Create Student</string>
     <string name="student_detail_save_changes">Save Changes</string>
     <string name="student_detail_delete_student">Delete Student</string>
