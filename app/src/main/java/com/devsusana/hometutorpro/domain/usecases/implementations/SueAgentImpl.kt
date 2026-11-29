@@ -32,9 +32,9 @@ class SueAgentImpl @Inject constructor(
 ) : ISueAgent {
 
     /**
-     * Secondary constructor for direct instantiation in unit tests and legacy callers.
+     * Secondary constructor for direct instantiation in unit tests within the same module.
      */
-    constructor(
+    internal constructor(
         studentTools: StudentTools,
         scheduleTools: ScheduleTools,
         dateTimeProvider: DateTimeProvider,
@@ -117,7 +117,7 @@ class SueAgentImpl @Inject constructor(
 
     override suspend fun detectActionIntent(
         query: String
-    ): SueOperationResult? = ruleIntentDetector(query)
+    ): SueOperationResult? = ruleIntentDetector.detectActionIntent(query)
 
     /**
      * Helper methods retained for test compatibility.

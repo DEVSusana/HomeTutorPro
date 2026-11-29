@@ -65,37 +65,47 @@ class ActiveSessionRepositoryImpl internal constructor(
         }
     }
 
-    override suspend fun getActiveSession(): ActiveSession? = withContext(ioDispatcher) {
-        val isOngoing = prefs.getBoolean(KEY_IS_ONGOING, false)
-        if (!isOngoing) return@withContext null
+    override suspend fun getActiveSession(): com.devsusana.hometutorpro.domain.core.Result<ActiveSession?, com.devsusana.hometutorpro.domain.core.DomainError> = withContext(ioDispatcher) {
+        try {
+            val isOngoing = prefs.getBoolean(KEY_IS_ONGOING, false)
+            if (!isOngoing) return@withContext com.devsusana.hometutorpro.domain.core.Result.Success(null)
 
-        val studentId = prefs.getString(KEY_STUDENT_ID, null) ?: return@withContext null
-        val studentName = prefs.getString(KEY_STUDENT_NAME, "") ?: ""
-        val startTimeMillis = prefs.getLong(KEY_START_TIME_MILLIS, 0)
-        val durationMinutes = prefs.getLong(KEY_DURATION_MINUTES, 0)
-        val tutorId = prefs.getString(KEY_TUTOR_ID, "") ?: ""
-        val isBilled = prefs.getBoolean(KEY_IS_BILLED, false)
+            val studentId = prefs.getString(KEY_STUDENT_ID, null)
+                ?: return@withContext com.devsusana.hometutorpro.domain.core.Result.Success(null)
+            val studentName = prefs.getString(KEY_STUDENT_NAME, "") ?: ""
+            val startTimeMillis = prefs.getLong(KEY_START_TIME_MILLIS, 0)
+            val durationMinutes = prefs.getLong(KEY_DURATION_MINUTES, 0)
+            val tutorId = prefs.getString(KEY_TUTOR_ID, "") ?: ""
+            val isBilled = prefs.getBoolean(KEY_IS_BILLED, false)
 
-        // Check if the session has expired past its scheduled duration.
-        // If already billed, consider it expired and return null without mutating state (CQS).
-        // If unbilled, do not consider it expired so alarms (ClassEndReceiver) and
-        // consolidation mechanisms can process and bill the session without losing state.
-        if (startTimeMillis > 0 && durationMinutes > 0) {
-            val endTimeMillis = startTimeMillis + (durationMinutes * 60 * 1000L)
-            if (isBilled && System.currentTimeMillis() >= endTimeMillis) {
-                return@withContext null
+            // Check if the session has expired past its scheduled duration.
+            // If already billed, consider it expired and return null without mutating state (CQS).
+            // If unbilled, do not consider it expired so alarms (ClassEndReceiver) and
+            // consolidation mechanisms can process and bill the session without losing state.
+            if (startTimeMillis > 0 && durationMinutes > 0) {
+                val endTimeMillis = startTimeMillis + (durationMinutes * 60 * 1000L)
+                if (isBilled && System.currentTimeMillis() >= endTimeMillis) {
+                    return@withContext com.devsusana.hometutorpro.domain.core.Result.Success(null)
+                }
             }
-        }
 
-        ActiveSession(
-            studentId = studentId,
-            studentName = studentName,
-            startTimeMillis = startTimeMillis,
-            durationMinutes = durationMinutes,
-            isOngoing = true,
-            tutorId = tutorId,
-            isBilled = isBilled
-        )
+            com.devsusana.hometutorpro.domain.core.Result.Success(
+                ActiveSession(
+                    studentId = studentId,
+                    studentName = studentName,
+                    startTimeMillis = startTimeMillis,
+                    durationMinutes = durationMinutes,
+                    isOngoing = true,
+                    tutorId = tutorId,
+                    isBilled = isBilled
+                )
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLogger.e(TAG, "Failed to read active session: ${e.message}", e)
+            com.devsusana.hometutorpro.domain.core.Result.Error(com.devsusana.hometutorpro.domain.core.DomainError.Unknown)
+        }
     }
 
     override suspend fun startSession(session: ActiveSession): com.devsusana.hometutorpro.domain.core.Result<Unit, com.devsusana.hometutorpro.domain.core.DomainError> = withContext(ioDispatcher) {

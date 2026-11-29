@@ -178,7 +178,7 @@ class ClassTimerActionReceiver : BroadcastReceiver() {
     @androidx.annotation.VisibleForTesting
     internal suspend fun handleStopClass(context: Context) {
         val activeSession = if (::getActiveSessionUseCase.isInitialized) {
-            getActiveSessionUseCase()
+            getActiveSessionUseCase().getOrNull()
         } else {
             null
         }

@@ -27,21 +27,21 @@ class ActiveSessionUseCasesTest {
     @Test
     fun `getActiveSession should return session when repository returns session`() = runTest {
         val session = ActiveSession("stud1", "Juan", 1000L, 60L, true)
-        coEvery { repository.getActiveSession() } returns session
+        coEvery { repository.getActiveSession() } returns Result.Success(session)
 
         val result = getActiveSessionUseCase()
 
-        assertEquals(session, result)
+        assertEquals(Result.Success(session), result)
         coVerify(exactly = 1) { repository.getActiveSession() }
     }
 
     @Test
     fun `getActiveSession should return null when repository returns null`() = runTest {
-        coEvery { repository.getActiveSession() } returns null
+        coEvery { repository.getActiveSession() } returns Result.Success(null)
 
         val result = getActiveSessionUseCase()
 
-        assertNull(result)
+        assertEquals(Result.Success(null), result)
         coVerify(exactly = 1) { repository.getActiveSession() }
     }
 

@@ -58,7 +58,7 @@ class ConsolidateActiveSessionUseCaseTest {
 
     @Test
     fun `invoke returns false when no active session exists`() = runTest {
-        coEvery { getActiveSessionUseCase() } returns null
+        coEvery { getActiveSessionUseCase() } returns com.devsusana.hometutorpro.domain.core.Result.Success(null)
 
         val result = useCase()
 
@@ -78,7 +78,7 @@ class ConsolidateActiveSessionUseCaseTest {
             tutorId = "tutor123",
             isBilled = false
         )
-        coEvery { getActiveSessionUseCase() } returns youngSession
+        coEvery { getActiveSessionUseCase() } returns com.devsusana.hometutorpro.domain.core.Result.Success(youngSession)
 
         val result = useCase()
 
@@ -98,7 +98,7 @@ class ConsolidateActiveSessionUseCaseTest {
             tutorId = "tutor123",
             isBilled = true
         )
-        coEvery { getActiveSessionUseCase() } returns billedSession
+        coEvery { getActiveSessionUseCase() } returns com.devsusana.hometutorpro.domain.core.Result.Success(billedSession)
 
         val result = useCase()
 
@@ -118,7 +118,7 @@ class ConsolidateActiveSessionUseCaseTest {
             tutorId = "tutor123",
             isBilled = false
         )
-        coEvery { getActiveSessionUseCase() } returns matureSession
+        coEvery { getActiveSessionUseCase() } returns com.devsusana.hometutorpro.domain.core.Result.Success(matureSession)
 
         val result = useCase()
 
@@ -142,7 +142,7 @@ class ConsolidateActiveSessionUseCaseTest {
             tutorId = "tutor123",
             isBilled = false
         )
-        coEvery { getActiveSessionUseCase() } returns matureSession
+        coEvery { getActiveSessionUseCase() } returns com.devsusana.hometutorpro.domain.core.Result.Success(matureSession)
 
         val result = useCase()
 
@@ -164,7 +164,7 @@ class ConsolidateActiveSessionUseCaseTest {
             isBilled = false
         )
         val billedSessionInRepo = matureSession.copy(isBilled = true)
-        coEvery { getActiveSessionUseCase() } returns billedSessionInRepo
+        coEvery { getActiveSessionUseCase() } returns com.devsusana.hometutorpro.domain.core.Result.Success(billedSessionInRepo)
 
         // Passed unbilled snapshot from an earlier read, but repo has already billed it concurrently
         val result = useCase(matureSession)

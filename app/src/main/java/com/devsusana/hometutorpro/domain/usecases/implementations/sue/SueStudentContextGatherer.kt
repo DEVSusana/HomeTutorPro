@@ -4,8 +4,9 @@ import com.devsusana.hometutorpro.domain.entities.AgentScheduleSummary
 import com.devsusana.hometutorpro.domain.entities.SueOperationResult
 import com.devsusana.hometutorpro.domain.usecases.implementations.ScheduleTools
 import com.devsusana.hometutorpro.domain.usecases.implementations.StudentTools
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -17,67 +18,53 @@ internal class SueStudentContextGatherer(
     private val conversationContext: SueConversationContext
 ) {
 
+    private companion object {
+        val DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ROOT)
+    }
+
     /**
-     * Appends finance, global history, debt, resource, and active-student context blocks.
+     * Builds finance, global history, debt, resource, and active-student context blocks.
+     *
+     * @param lowerQuery Normalized lowercase user query string without accents.
+     * @return Formatted student/finance context block, or an empty string if not applicable.
      */
-    suspend fun appendStudentContext(builder: StringBuilder, lowerQuery: String) {
+    suspend fun gatherStudentContext(lowerQuery: String): String = buildString {
         val hasSchedule = SueContextKeywords.containsScheduleKeywords(lowerQuery)
 
-        if (isFinanceQuery(lowerQuery)) {
-            appendFinanceContext(builder)
+        if (SueContextKeywords.isFinanceQuery(lowerQuery)) {
+            appendFinanceContext(this)
         }
-        if (isGlobalClassHistoryQuery(lowerQuery) && conversationContext.lastMentionedStudentName == null) {
-            appendGlobalClassHistoryContext(builder)
+        if (SueContextKeywords.isGlobalClassHistoryQuery(lowerQuery) && conversationContext.lastMentionedStudentName == null) {
+            appendGlobalClassHistoryContext(this)
         }
-        if (isGlobalDebtQuery(lowerQuery) && conversationContext.lastMentionedStudentName == null) {
-            appendGlobalDebtContext(builder)
+        if (SueContextKeywords.isGlobalDebtQuery(lowerQuery) && conversationContext.lastMentionedStudentName == null) {
+            appendGlobalDebtContext(this)
         }
-        if (isResourceQuery(lowerQuery) && conversationContext.lastMentionedStudentName == null) {
-            appendGlobalResourceContext(builder)
+        if (SueContextKeywords.isResourceQuery(lowerQuery) && conversationContext.lastMentionedStudentName == null) {
+            appendGlobalResourceContext(this)
         }
 
         when {
             conversationContext.lastMentionedStudentName != null -> {
-                appendActiveStudentContext(builder, conversationContext.lastMentionedStudentName!!)
+                appendActiveStudentContext(this, conversationContext.lastMentionedStudentName!!)
             }
             SueContextKeywords.containsCountKeywords(lowerQuery) -> {
-                builder.appendLine(formatResult(studentTools.getActiveStudentCount()))
+                appendLine(formatResult(studentTools.getActiveStudentCount()))
             }
             SueContextKeywords.containsBalanceKeywords(lowerQuery) -> {
-                builder.appendLine(formatResult(studentTools.getStudentsWithBalance()))
+                appendLine(formatResult(studentTools.getStudentsWithBalance()))
             }
             SueContextKeywords.containsAllStudentsKeywords(lowerQuery) && !hasSchedule -> {
-                builder.appendLine(formatResult(studentTools.getAllStudentsSummary()))
+                appendLine(formatResult(studentTools.getAllStudentsSummary()))
             }
         }
     }
 
-    private fun isFinanceQuery(lowerQuery: String) = listOf(
-        "ganado", "ingresos", "facturado", "facturacion", "facturación",
-        "cobrado", "recibido", "earnings", "income", "caja",
-        "cuanto he ganado", "cuánto he ganado", "cuánto llevo", "cuanto llevo",
-        "cuánto he cobrado", "cuanto he cobrado", "total de pagos", "pagos del mes"
-    ).any { it in lowerQuery }
-
-    private fun isGlobalClassHistoryQuery(lowerQuery: String) = listOf(
-        "cuántas clases he dado", "cuantas clases he dado",
-        "total de clases", "clases del mes", "clases este mes",
-        "cuántas he impartido", "cuantas he impartido",
-        "histórico de clases", "historico de clases",
-        "cuántas clases llevo", "cuantas clases llevo"
-    ).any { it in lowerQuery }
-
-    private fun isGlobalDebtQuery(lowerQuery: String) = listOf(
-        "no han pagado", "no ha pagado", "sin pagar",
-        "pendiente de pago", "deudas pendientes", "quién debe",
-        "quien debe", "who owes"
-    ).any { it in lowerQuery }
-
-    private fun isResourceQuery(lowerQuery: String) = listOf(
-        "material", "materiales", "recurso", "recursos", "archivo", "archivos",
-        "documento", "documentos", "pdf", "enviado", "compartido", "compartir",
-        "resource", "resources", "shared"
-    ).any { it in lowerQuery }
+    private fun formatEpochDate(epochMillis: Long): String =
+        Instant.ofEpochMilli(epochMillis)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDate()
+            .format(DATE_FORMATTER)
 
     private suspend fun appendFinanceContext(builder: StringBuilder) {
         val allTxs = studentTools.getAllTransactions()
@@ -85,14 +72,13 @@ internal class SueStudentContextGatherer(
         val students = (studentsResult as? SueOperationResult.AllStudentsSummary)?.students ?: emptyList()
         val schedules = scheduleTools.getScheduleDetails()
         val logs = studentTools.getAllClassLogs()
-        val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
 
         builder.appendLine("--- HISTORIAL GENERAL DE TRANSACCIONES / INGRESOS ---")
         if (allTxs.isNotEmpty()) {
             val totalEarnings = allTxs.filter { it.type == "PAYMENT" }.sumOf { it.amount }
             builder.appendLine("Total cobrado (pagos recibidos): $totalEarnings euros")
             allTxs.take(15).forEach { t ->
-                val dateStr = sdf.format(Date(t.timestamp))
+                val dateStr = formatEpochDate(t.timestamp)
                 val typeStr = if (t.type == "PAYMENT") "PAGO" else "DEUDA"
                 val payTypeStr = t.paymentType?.let { " ($it)" } ?: ""
                 val sName = schedules.firstOrNull { it.studentId == t.studentId }?.studentName ?: "Alumno"
@@ -117,7 +103,7 @@ internal class SueStudentContextGatherer(
         builder.appendLine("--- HISTORIAL DE CLASES IMPARTIDAS (COMPLETADAS) ---")
         if (logs.isNotEmpty()) {
             logs.take(20).forEach { l ->
-                val dateStr = sdf.format(Date(l.date))
+                val dateStr = formatEpochDate(l.date)
                 val sName = schedules.firstOrNull { it.studentId == l.studentId }?.studentName ?: "Alumno"
                 val studentPrice = students.firstOrNull { it.name.lowercase() == sName.lowercase() }?.pricePerHour ?: 0.0
                 builder.appendLine("- $dateStr: Clase impartida a $sName de ${l.startTime} a ${l.endTime} (tarifa habitual: $studentPrice €/hora)")
@@ -132,10 +118,9 @@ internal class SueStudentContextGatherer(
         val allLogs = studentTools.getAllClassLogs()
         builder.appendLine("--- HISTORIAL GLOBAL DE CLASES IMPARTIDAS ---")
         if (allLogs.isNotEmpty()) {
-            val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
             builder.appendLine("Total de clases registradas: ${allLogs.size}")
             allLogs.take(20).forEach { l ->
-                builder.appendLine("- ${sdf.format(Date(l.date))}: clase de ${l.startTime} a ${l.endTime}")
+                builder.appendLine("- ${formatEpochDate(l.date)}: clase de ${l.startTime} a ${l.endTime}")
             }
         } else {
             builder.appendLine("Total de clases registradas: 0")
@@ -162,7 +147,6 @@ internal class SueStudentContextGatherer(
         val schedules = scheduleTools.getScheduleDetails()
         val studentMap = schedules.associate { it.studentId to it.studentName }
         val groupedByStudent = allResources.groupBy { it.studentId }
-        val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
 
         builder.appendLine("--- RECURSOS / MATERIALES COMPARTIDOS CON ALUMNOS ---")
         if (allResources.isNotEmpty()) {
@@ -170,14 +154,14 @@ internal class SueStudentContextGatherer(
             if (allResources.size <= 15) {
                 allResources.sortedByDescending { it.sharedAt }.forEach { r ->
                     val sName = studentMap[r.studentId] ?: "Alumno"
-                    builder.appendLine("- Alumno: $sName | Archivo: ${r.fileName} (${r.fileType}) compartido el ${sdf.format(Date(r.sharedAt))} vía ${r.sharedVia}")
+                    builder.appendLine("- Alumno: $sName | Archivo: ${r.fileName} (${r.fileType}) compartido el ${formatEpochDate(r.sharedAt)} vía ${r.sharedVia}")
                 }
             } else {
                 builder.appendLine("Desglose y resumen por alumno:")
                 groupedByStudent.entries.take(20).forEach { (studentId, resList) ->
                     val sName = studentMap[studentId] ?: "Alumno"
                     val latest = resList.maxBy { it.sharedAt }
-                    builder.appendLine("- $sName: ${resList.size} archivo(s) compartido(s) (el más reciente: '${latest.fileName}', ${sdf.format(Date(latest.sharedAt))})")
+                    builder.appendLine("- $sName: ${resList.size} archivo(s) compartido(s) (el más reciente: '${latest.fileName}', ${formatEpochDate(latest.sharedAt)})")
                 }
                 if (groupedByStudent.size > 20) {
                     builder.appendLine("(Se muestran 20 alumnos con actividad más reciente de un total de ${groupedByStudent.size})")
@@ -214,23 +198,21 @@ internal class SueStudentContextGatherer(
 
         val logs = studentTools.getClassLogs(currentName)
         if (logs.isNotEmpty()) {
-            val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
             builder.appendLine("--- CLASES COMPLETADAS PARA $currentName ---")
             builder.appendLine("Total de clases dadas: ${logs.size}")
             logs.forEach { l ->
-                builder.appendLine("- Clase del ${sdf.format(Date(l.date))} a las ${l.startTime} (Duración: de ${l.startTime} a ${l.endTime})")
+                builder.appendLine("- Clase del ${formatEpochDate(l.date)} a las ${l.startTime} (Duración: de ${l.startTime} a ${l.endTime})")
             }
             builder.appendLine("--- FIN CLASES COMPLETADAS ---")
         }
 
         val txs = studentTools.getTransactions(currentName)
         if (txs.isNotEmpty()) {
-            val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
             builder.appendLine("--- TRANSACCIONES / PAGOS DE $currentName ---")
             txs.forEach { t ->
                 val typeStr = if (t.type == "PAYMENT") "PAGO RECIBIDO" else "DEUDA SUMADA"
                 val payTypeStr = t.paymentType?.let { " ($it)" } ?: ""
-                builder.appendLine("- ${sdf.format(Date(t.timestamp))}: $typeStr de ${t.amount} euros$payTypeStr")
+                builder.appendLine("- ${formatEpochDate(t.timestamp)}: $typeStr de ${t.amount} euros$payTypeStr")
             }
             builder.appendLine("--- FIN TRANSACCIONES ---")
         }

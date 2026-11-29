@@ -36,6 +36,8 @@ class SueContextBuilder @Inject constructor(
     )
 
     companion object {
+        private const val USER_LOAD_TIMEOUT_MS = 2_000L
+
         /**
          * Builds the Sue system prompt with a locale-aware language instruction.
          *
@@ -66,7 +68,7 @@ class SueContextBuilder @Inject constructor(
         val currentDateTime = dateTimeProvider.getNow().format(formatter)
 
         val professor = authRepository.currentUser.value
-            ?: withTimeoutOrNull(2000L) {
+            ?: withTimeoutOrNull(USER_LOAD_TIMEOUT_MS) {
                 authRepository.currentUser.first { it != null }
             }
         val workingStart = professor?.workingStartTime?.takeIf { it.isNotBlank() } ?: "08:00"
@@ -147,7 +149,7 @@ class SueContextBuilder @Inject constructor(
 
         return buildString {
             append(scheduleGatherer.gatherScheduleContext(lowerQuery, day, studentName, workingStart, workingEnd))
-            studentGatherer.appendStudentContext(this, lowerQuery)
+            append(studentGatherer.gatherStudentContext(lowerQuery))
         }
     }
 }

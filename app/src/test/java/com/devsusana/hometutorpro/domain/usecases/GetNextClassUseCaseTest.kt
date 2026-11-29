@@ -24,7 +24,9 @@ class GetNextClassUseCaseTest {
     private val getAllSchedulesUseCase: IGetAllSchedulesUseCase = mockk()
     private val getScheduleExceptionsUseCase: IGetScheduleExceptionsUseCase = mockk()
     private val generateCalendarOccurrencesUseCase: IGenerateCalendarOccurrencesUseCase = mockk()
-    private val getActiveSessionUseCase: IGetActiveSessionUseCase = mockk(relaxed = true)
+    private val getActiveSessionUseCase: IGetActiveSessionUseCase = mockk {
+        coEvery { this@mockk.invoke() } returns com.devsusana.hometutorpro.domain.core.Result.Success(null)
+    }
 
     private val useCase = GetNextClassUseCase(
         getCurrentUserUseCase,
@@ -198,13 +200,15 @@ class GetNextClassUseCaseTest {
         every { getScheduleExceptionsUseCase(user.uid, any()) } returns flowOf(emptyList())
 
         // Pablo is currently in an active session
-        coEvery { getActiveSessionUseCase() } returns ActiveSession(
-            studentId = "stud_pablo",
-            studentName = "Pablo",
-            startTimeMillis = System.currentTimeMillis(),
-            durationMinutes = 60,
-            isOngoing = true,
-            tutorId = user.uid
+        coEvery { getActiveSessionUseCase() } returns com.devsusana.hometutorpro.domain.core.Result.Success(
+            ActiveSession(
+                studentId = "stud_pablo",
+                studentName = "Pablo",
+                startTimeMillis = System.currentTimeMillis(),
+                durationMinutes = 60,
+                isOngoing = true,
+                tutorId = user.uid
+            )
         )
 
         val today = LocalDate.now()
@@ -261,7 +265,7 @@ class GetNextClassUseCaseTest {
         every { getStudentsUseCase(user.uid) } returns flowOf(listOf(studentPablo, studentLucia))
         every { getAllSchedulesUseCase(user.uid) } returns flowOf(listOf(schedulePablo, scheduleLucia))
         every { getScheduleExceptionsUseCase(user.uid, any()) } returns flowOf(emptyList())
-        coEvery { getActiveSessionUseCase() } returns null
+        coEvery { getActiveSessionUseCase() } returns com.devsusana.hometutorpro.domain.core.Result.Success(null)
 
         val occPablo = CalendarOccurrence(schedulePablo, studentPablo, null, today)
         val occLucia = CalendarOccurrence(scheduleLucia, studentLucia, null, today)

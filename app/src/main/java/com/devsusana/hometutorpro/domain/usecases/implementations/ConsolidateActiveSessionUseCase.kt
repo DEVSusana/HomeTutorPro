@@ -33,7 +33,7 @@ class ConsolidateActiveSessionUseCase @Inject constructor(
 ) : IConsolidateActiveSessionUseCase {
 
     override suspend operator fun invoke(session: ActiveSession?): Result<Boolean, DomainError> = consolidationMutex.withLock {
-        val currentSession = getActiveSessionUseCase()
+        val currentSession = getActiveSessionUseCase().getOrNull()
         val targetSession = if (currentSession != null) {
             if (session != null && currentSession.startTimeMillis == session.startTimeMillis && currentSession.isBilled) {
                 return@withLock Result.Success(false)

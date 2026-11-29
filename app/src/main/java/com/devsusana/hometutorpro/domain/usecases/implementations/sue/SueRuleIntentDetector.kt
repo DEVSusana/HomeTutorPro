@@ -28,14 +28,12 @@ class SueRuleIntentDetector @Inject constructor(
     private val financeHandler = SueFinanceIntentHandler(studentTools, conversationContext)
 
     /**
-     * Operator entry point delegating to [detectActionIntent].
+     * Detects deterministic action or query intents from [query] using rule and keyword matching.
      *
      * @param query Raw user query string.
      * @return Matched [SueOperationResult] or null if no deterministic rule matched.
      */
-    suspend operator fun invoke(query: String): SueOperationResult? = detectActionIntent(query)
-
-    private suspend fun detectActionIntent(query: String): SueOperationResult? {
+    suspend fun detectActionIntent(query: String): SueOperationResult? {
         val lower = entityExtractor.stripAccents(query.lowercase().trim())
 
         // If the query is creating a student and setting their price/class attributes, do not split on "y ponle ...".

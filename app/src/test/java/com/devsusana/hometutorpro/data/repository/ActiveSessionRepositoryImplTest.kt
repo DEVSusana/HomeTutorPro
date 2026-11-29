@@ -34,7 +34,7 @@ class ActiveSessionRepositoryImplTest {
 
     @Test
     fun `getActiveSession returns null initially`() = runTest {
-        assertNull(repository.getActiveSession())
+        assertNull(repository.getActiveSession().getOrNull())
     }
 
     @Test
@@ -50,7 +50,7 @@ class ActiveSessionRepositoryImplTest {
 
         repository.startSession(session)
 
-        val retrieved = repository.getActiveSession()
+        val retrieved = repository.getActiveSession().getOrNull()
         assertNotNull(retrieved)
         assertEquals("s123", retrieved?.studentId)
         assertEquals("Alice", retrieved?.studentName)
@@ -71,10 +71,10 @@ class ActiveSessionRepositoryImplTest {
         )
 
         repository.startSession(session)
-        assertNotNull(repository.getActiveSession())
+        assertNotNull(repository.getActiveSession().getOrNull())
 
         repository.stopSession()
-        assertNull(repository.getActiveSession())
+        assertNull(repository.getActiveSession().getOrNull())
     }
 
     @Test
@@ -93,11 +93,11 @@ class ActiveSessionRepositoryImplTest {
         repository.startSession(expiredSession)
 
         // Reading expired billed session should auto-clear and return null
-        val result = repository.getActiveSession()
+        val result = repository.getActiveSession().getOrNull()
         assertNull(result)
 
         // Subsequent read should remain null
-        assertNull(repository.getActiveSession())
+        assertNull(repository.getActiveSession().getOrNull())
     }
 
     @Test
@@ -116,7 +116,7 @@ class ActiveSessionRepositoryImplTest {
         repository.startSession(unbilledSession)
 
         // Reading unbilled session must not clear it, preserving it for consolidation
-        val result = repository.getActiveSession()
+        val result = repository.getActiveSession().getOrNull()
         assertNotNull(result)
         assertEquals("s456", result?.studentId)
         assertEquals(false, result?.isBilled)
@@ -141,7 +141,7 @@ class ActiveSessionRepositoryImplTest {
 
         repo.startSession(session)
 
-        val retrieved = repo.getActiveSession()
+        val retrieved = repo.getActiveSession().getOrNull()
         assertNotNull(retrieved)
         assertEquals("sInMemory", retrieved?.studentId)
         assertEquals("InMemoryUser", retrieved?.studentName)
@@ -167,7 +167,7 @@ class ActiveSessionRepositoryImplTest {
         assertEquals(0, inMemoryPrefs.getInt("int_key", 0))
 
         repo.stopSession()
-        assertNull(repo.getActiveSession())
+        assertNull(repo.getActiveSession().getOrNull())
     }
 
     @Test

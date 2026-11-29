@@ -94,7 +94,7 @@ class ClassTimerWidget : AppWidgetProvider() {
                 updateMutex.withLock {
                     ensureActive()
                     // Synchronous read of active session from repository
-                    val activeSession = getActiveSessionUseCase()
+                    val activeSession = getActiveSessionUseCase().getOrNull()
 
                     // If a class is actively running, render it immediately in a single atomic pass
                     // using the dedicated active XML layout (R.layout.widget_class_timer_active).

@@ -16,7 +16,7 @@ class StartActiveSessionUseCase @Inject constructor(
             return Result.Error(DomainError.StudentNotFound)
         }
         if (session.durationMinutes <= 0L) {
-            return Result.Error(DomainError.Unknown)
+            return Result.Error(DomainError.InvalidSessionDuration)
         }
         return repository.startSession(session)
     }

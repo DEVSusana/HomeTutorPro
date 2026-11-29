@@ -11,9 +11,9 @@ interface IActiveSessionRepository {
     /**
      * Retrieves the current ongoing tutoring session, if any.
      *
-     * @return [ActiveSession] if an active session exists, null otherwise.
+     * @return [Result.Success] with [ActiveSession] or null if none exists, or [Result.Error] on read failure.
      */
-    suspend fun getActiveSession(): ActiveSession?
+    suspend fun getActiveSession(): Result<ActiveSession?, DomainError>
 
     /**
      * Starts and persists a new active tutoring session.
