@@ -27,9 +27,9 @@ class GetNextClassUseCase @Inject constructor(
     private val getActiveSessionUseCase: IGetActiveSessionUseCase
 ) : IGetNextClassUseCase {
 
-    override suspend fun invoke(): CalendarOccurrence? {
+    override suspend operator fun invoke(): CalendarOccurrence? {
         val tutorId = getCurrentUserUseCase().value?.uid
-            ?: getActiveSessionUseCase()?.tutorId?.takeIf { it.isNotBlank() }
+            ?: getActiveSessionUseCase().getOrNull()?.tutorId?.takeIf { it.isNotBlank() }
             ?: return null
         val students = getStudentsUseCase(tutorId).firstOrNull() ?: return null
         val schedules = getAllSchedulesUseCase(tutorId).firstOrNull() ?: return null
@@ -53,11 +53,11 @@ class GetNextClassUseCase @Inject constructor(
         return findNextClass(occurrences)
     }
 
-    private fun findNextClass(occurrences: List<CalendarOccurrence>): CalendarOccurrence? {
+    private suspend fun findNextClass(occurrences: List<CalendarOccurrence>): CalendarOccurrence? {
         val now = java.time.LocalDateTime.now()
         val today = now.toLocalDate()
         val timeNow = now.toLocalTime()
-        val activeSession = getActiveSessionUseCase()?.takeIf { it.isOngoing }
+        val activeSession = getActiveSessionUseCase().getOrNull()?.takeIf { it.isOngoing }
 
         val validOccurrences = occurrences.filter { occurrence ->
             val exc = occurrence.exception ?: return@filter true

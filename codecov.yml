@@ -33,6 +33,7 @@ ignore:
   - "**/presentation/**/*Screen.kt"
   - "**/presentation/**/*Content.kt"
   - "**/presentation/**/*Dialog.kt"
+  - "**/presentation/components/**"
   - "**/presentation/**/components/**"
   - "**/presentation/splash/**"
   - "**/presentation/utils/**"
