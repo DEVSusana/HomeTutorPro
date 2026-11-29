@@ -32,7 +32,7 @@ class GetTodayClassesSummaryUseCase @Inject constructor(
 
     override suspend fun invoke(): TodayClassesSummary {
         val tutorId = getCurrentUserUseCase().value?.uid
-            ?: getActiveSessionUseCase()?.tutorId?.takeIf { it.isNotBlank() }
+            ?: getActiveSessionUseCase().getOrNull()?.tutorId?.takeIf { it.isNotBlank() }
             ?: return TodayClassesSummary()
         val students = getStudentsUseCase(tutorId).firstOrNull() ?: return TodayClassesSummary()
         val schedules = getAllSchedulesUseCase(tutorId).firstOrNull() ?: return TodayClassesSummary()
@@ -64,7 +64,7 @@ class GetTodayClassesSummaryUseCase @Inject constructor(
         val total = validOccurrences.size
         if (total == 0) return TodayClassesSummary(0, 0)
 
-        val activeSession = getActiveSessionUseCase()?.takeIf { it.isOngoing }
+        val activeSession = getActiveSessionUseCase().getOrNull()?.takeIf { it.isOngoing }
 
         val completedCount = validOccurrences.count { occurrence ->
             // If there's an ongoing active session for this student right now, it is currently in progress

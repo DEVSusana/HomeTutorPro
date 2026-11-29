@@ -25,4 +25,5 @@ sealed class DomainError {
     data object InvalidPrice : DomainError()
     data object InvalidBalance : DomainError()
     data object InvalidAmount : DomainError()
+    data object InvalidSessionDuration : DomainError()
 }

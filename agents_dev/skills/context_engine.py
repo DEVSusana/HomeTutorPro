@@ -10,6 +10,7 @@ COMPONENT_DAO = "ROOM_DAO"
 COMPONENT_ROOM_ENTITY = "ROOM_ENTITY"
 COMPONENT_DOMAIN_ENTITY = "DOMAIN_ENTITY"
 COMPONENT_USECASE = "USECASE"
+COMPONENT_INTERNAL_DELEGATE = "INTERNAL_DOMAIN_DELEGATE"
 COMPONENT_REPO_INTERFACE = "REPOSITORY_INTERFACE"
 COMPONENT_REPO_IMPL = "REPOSITORY_IMPL"
 COMPONENT_VIEWMODEL = "VIEWMODEL"
@@ -29,6 +30,12 @@ def classify_component(file_path: str, code: str = "") -> str:
         return COMPONENT_ROOM_ENTITY
     if "domain/entities/" in norm_path:
         return COMPONENT_DOMAIN_ENTITY
+    if (
+        "domain/usecases/implementations/sue/" in norm_path
+        or "SueAgentImpl.kt" in norm_path
+        or ("domain/usecases/" in norm_path and re.search(r"\binternal\s+(?:class|object)\b", code))
+    ):
+        return COMPONENT_INTERNAL_DELEGATE
     if "domain/usecases/" in norm_path or re.search(r"operator\s+fun\s+invoke", code):
         return COMPONENT_USECASE
     if "domain/repository/" in norm_path:
@@ -95,7 +102,22 @@ def get_component_boundaries(component_type: str) -> dict:
             ],
             "out_of_scope": [
                 "Direct database queries without repository contract",
-                "UI rendering logic"
+                "UI rendering logic",
+                "Wrapping reactive StateFlow<ConcreteType> / Flow<ConcreteType> streams in Result<..., DomainError> when no domain error states exist"
+            ]
+        },
+        COMPONENT_INTERNAL_DELEGATE: {
+            "title": "Internal Domain Delegate / Helper",
+            "in_scope": [
+                "Pure Kotlin logic with zero Android/UI dependencies",
+                "Thread-safe APIs (java.time over SimpleDateFormat/Date), no magic numbers",
+                "Clear KDoc (@param, @return) on non-private functions",
+                "Single responsibility within the domain sub-package"
+            ],
+            "out_of_scope": [
+                "Requiring 'operator fun invoke' (reserved for standalone public Use Cases)",
+                "Requiring '@Inject constructor' when instantiated by a parent facade",
+                "Requiring Result<T, DomainError> on internal helper methods"
             ]
         },
         COMPONENT_REPO_IMPL: {
@@ -145,7 +167,9 @@ def get_component_boundaries(component_type: str) -> dict:
             "Strict English naming and SOLID principles"
         ],
         "out_of_scope": [
-            "Demanding responsibilities that belong to other layers"
+            "Demanding responsibilities that belong to other layers",
+            "Enforcing single operator fun invoke(...) on internal delegates, helper classes, or conversational NLU engines (e.g. SUE modules)",
+            "Flagging natural language conversational strings/prompts inside NLU intent parsers as UI presentation leaks (NLU engines process domain dialogue)"
         ]
     })
 

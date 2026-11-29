@@ -4,12 +4,12 @@ import com.devsusana.hometutorpro.domain.constants.SessionConstants
 import com.devsusana.hometutorpro.domain.core.DomainError
 import com.devsusana.hometutorpro.domain.core.Result
 import com.devsusana.hometutorpro.domain.entities.ActiveSession
+import com.devsusana.hometutorpro.domain.repository.IActiveSessionRepository
 import com.devsusana.hometutorpro.domain.usecases.IAddToBalanceUseCase
 import com.devsusana.hometutorpro.domain.usecases.IConsolidateActiveSessionUseCase
 import com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase
 import com.devsusana.hometutorpro.domain.usecases.IGetCurrentUserUseCase
 import com.devsusana.hometutorpro.domain.usecases.IGetStudentByIdUseCase
-import com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase
 import com.devsusana.hometutorpro.domain.usecases.IUpdateLastClassDateUseCase
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.sync.Mutex
@@ -29,11 +29,11 @@ class ConsolidateActiveSessionUseCase @Inject constructor(
     private val getStudentByIdUseCase: IGetStudentByIdUseCase,
     private val addToBalanceUseCase: IAddToBalanceUseCase,
     private val updateLastClassDateUseCase: IUpdateLastClassDateUseCase,
-    private val startActiveSessionUseCase: IStartActiveSessionUseCase
+    private val activeSessionRepository: IActiveSessionRepository
 ) : IConsolidateActiveSessionUseCase {
 
     override suspend operator fun invoke(session: ActiveSession?): Result<Boolean, DomainError> = consolidationMutex.withLock {
-        val currentSession = getActiveSessionUseCase()
+        val currentSession = getActiveSessionUseCase().getOrNull()
         val targetSession = if (currentSession != null) {
             if (session != null && currentSession.startTimeMillis == session.startTimeMillis && currentSession.isBilled) {
                 return@withLock Result.Success(false)
@@ -75,7 +75,7 @@ class ConsolidateActiveSessionUseCase @Inject constructor(
 
         // Persist isBilled = true immediately upon successful billing to prevent double charging
         if (consolidationResult is Result.Success && consolidationResult.data) {
-            startActiveSessionUseCase(targetSession.copy(isBilled = true))
+            activeSessionRepository.markSessionAsBilled()
         }
 
         consolidationResult

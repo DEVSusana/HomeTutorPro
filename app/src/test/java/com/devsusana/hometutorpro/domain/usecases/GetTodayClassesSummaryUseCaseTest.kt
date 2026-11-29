@@ -28,7 +28,9 @@ class GetTodayClassesSummaryUseCaseTest {
     private val getAllSchedulesUseCase: IGetAllSchedulesUseCase = mockk()
     private val getAllScheduleExceptionsUseCase: IGetAllScheduleExceptionsUseCase = mockk()
     private val generateCalendarOccurrencesUseCase: IGenerateCalendarOccurrencesUseCase = mockk()
-    private val getActiveSessionUseCase: IGetActiveSessionUseCase = mockk(relaxed = true)
+    private val getActiveSessionUseCase: IGetActiveSessionUseCase = mockk {
+        coEvery { this@mockk.invoke() } returns com.devsusana.hometutorpro.domain.core.Result.Success(null)
+    }
 
     private val useCase = GetTodayClassesSummaryUseCase(
         getCurrentUserUseCase,
@@ -101,7 +103,7 @@ class GetTodayClassesSummaryUseCaseTest {
             )
         } returns listOf(occurrence1, occurrence2)
 
-        every { getActiveSessionUseCase() } returns null
+        coEvery { getActiveSessionUseCase() } returns com.devsusana.hometutorpro.domain.core.Result.Success(null)
 
         val result = useCase()
 
@@ -139,7 +141,7 @@ class GetTodayClassesSummaryUseCaseTest {
             )
         } returns listOf(occurrence1)
 
-        every { getActiveSessionUseCase() } returns null
+        coEvery { getActiveSessionUseCase() } returns com.devsusana.hometutorpro.domain.core.Result.Success(null)
 
         val result = useCase()
 
@@ -176,13 +178,15 @@ class GetTodayClassesSummaryUseCaseTest {
         } returns listOf(occurrence1)
 
         // Session is ongoing for s1
-        every { getActiveSessionUseCase() } returns ActiveSession(
-            studentId = "s1",
-            studentName = "Pablo",
-            startTimeMillis = System.currentTimeMillis() - 1000,
-            durationMinutes = 60,
-            isOngoing = true,
-            tutorId = "user123"
+        coEvery { getActiveSessionUseCase() } returns com.devsusana.hometutorpro.domain.core.Result.Success(
+            ActiveSession(
+                studentId = "s1",
+                studentName = "Pablo",
+                startTimeMillis = System.currentTimeMillis() - 1000,
+                durationMinutes = 60,
+                isOngoing = true,
+                tutorId = "user123"
+            )
         )
 
         val result = useCase()
