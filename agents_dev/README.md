@@ -114,12 +114,20 @@ python3 -m agents_dev --provider claude run --spec specs/negative_balance_calcul
 
 ### C. Phase 3: End-to-End Feature Orchestrator (`orchestrate`) & Parallel Swarm (`swarm`)
 ```bash
-# Single spec: spec check -> worktree -> Builder (+ up to 3 read-only subagents) + BlindReviewer -> optional PR
+# Single spec: spec check -> worktree -> Builder (+ up to 3 read-only/audit subagents) + BlindReviewer -> optional PR
 python3 -m agents_dev orchestrate --spec specs/my_feature.md --create-pr
+
+# Small 1-file fix without subagent overhead:
+python3 -m agents_dev run --spec specs/small_fix.md --max-subagents 0
 
 # Parallel swarm over multiple disjoint specs (validates non-overlapping Scopes first)
 python3 -m agents_dev swarm --specs specs/feat_a.md specs/feat_b.md --max-workers 2 --max-subagents 2
 ```
+
+> **When to use what:**
+> * `plan` uses a pure read-only explorer (`read_file`, `list_files`) before asking questions (`--no-explorer` to skip).
+> * `run` subagents (`delegate_subagent`) also have read-only audit skills (`audit_architecture`, `audit_security`, `check_hilt_bindings`, `audit_refactoring`, `design_tests`, `audit_kdoc`) — ideal for multi-file features; set `--max-subagents 0` for quick 1-file fixes.
+> * `swarm` is best reserved for 2+ independent specs with disjoint `Scope` sections.
 
 ---
 

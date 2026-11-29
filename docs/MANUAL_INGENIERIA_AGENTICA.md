@@ -225,9 +225,10 @@ Ya sabes qué es un `git worktree` (tener varias ramas abiertas simultáneamente
 
 ### 5.2. *Loop Engineering*, Subagentes de Solo Lectura y Enjambres (*Swarm*)
 *Loop Engineering* es diseñar el bucle completo para que un agente trabaje de forma autónoma pero acotada:
-1. **Subagentes de análisis (`SubagentRunner`, `agents_dev/core/subagent.py`):** tanto en `plan` (`SpecInterviewer` antes de preguntar) como en `run` (`delegate_subagent` con `--max-subagents`), un subagente de **solo lectura** (`read_file`, `list_files`) explora el repo en una sesión limpia y devuelve solo rutas y hechos verificados, evitando contaminar el contexto del padre.
-2. **Enjambre paralelo (`SwarmOrchestrator`, `agents_dev/core/swarm.py`):** valida primero que las `specs` tengan `Scope` disjuntos, crea un `worktree` por spec y ejecuta los trabajadores en paralelo (`--max-workers`).
-3. **Pull Requests automatizadas:** tras pasar `pre-commit` y **Validador Ciego**, se abre la PR con `gh pr create` y evidencia de tests esperando tu revisión humana.
+1. **Subagentes de análisis (`SubagentRunner`, `agents_dev/core/subagent.py`):** en `plan` (`SpecInterviewer`), un subagente puro de solo lectura (`read_file`, `list_files`) mapea rutas reales antes de preguntar. En `run` (`delegate_subagent` con `--max-subagents`), además tiene **skills de auditoría de solo lectura** (`audit_architecture`, `audit_security`, `check_hilt_bindings`, `audit_refactoring`, `design_tests`, `audit_kdoc`) para revisar varios archivos sin contaminar el contexto del Constructor.
+2. **Cuándo compensa vs. cuándo no:** en arreglos pequeños (1 archivo), es más rápido usar `--max-subagents 0`. En *features* multi-archivo compensan los subagentes; y `swarm` solo compensa cuando tienes 2 o más *specs* independientes.
+3. **Enjambre paralelo (`SwarmOrchestrator`, `agents_dev/core/swarm.py`):** valida primero que las `specs` tengan `Scope` disjuntos, crea un `worktree` por spec y ejecuta los trabajadores en paralelo (`--max-workers`).
+4. **Pull Requests automatizadas:** tras pasar `pre-commit` y **Validador Ciego**, se abre la PR con `gh pr create` y evidencia de tests esperando tu revisión humana.
 
 ### 5.3. Model Context Protocol (MCP): cuándo y por qué usarlo
 Hoy tus herramientas en `agents_dev/core/skill_tools.py` son funciones Python acopladas a tu propio motor `AgenticEngine`. Si mañana usas Claude Code, Antigravity o Cursor, esas herramientas no existen ahí.

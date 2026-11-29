@@ -1,22 +1,40 @@
 from typing import Any, Dict, List
 
+from core.skill_tools import SKILL_TOOLS, execute_skill_tool
 from core.system_tools import SYSTEM_TOOLS, execute_system_tool
 from providers.base import BaseLLMProvider
 
 READ_ONLY_TOOL_NAMES = {"read_file", "list_files"}
+READ_ONLY_SKILL_NAMES = {
+    "check_hilt_bindings",
+    "audit_architecture",
+    "audit_security",
+    "audit_refactoring",
+    "design_tests",
+    "audit_kdoc",
+}
 
 
 class SubagentRunner:
     """
     Lightweight, read-only subagent runner with an isolated message history.
-    Used for codebase exploration during planning (SpecInterviewer) or task analysis
-    inside AgenticEngine without polluting the parent agent's context window.
+    Used for codebase exploration during planning (SpecInterviewer) or task/audit
+    analysis inside AgenticEngine without polluting the parent agent's context window.
     """
 
-    def __init__(self, provider: BaseLLMProvider, max_iterations: int = 8):
+    def __init__(
+        self,
+        provider: BaseLLMProvider,
+        max_iterations: int = 8,
+        allow_audit_skills: bool = False,
+    ):
         self.provider = provider
         self.max_iterations = max_iterations
+        self.allow_audit_skills = allow_audit_skills
         self.tools = [t for t in SYSTEM_TOOLS if t["name"] in READ_ONLY_TOOL_NAMES]
+        if allow_audit_skills:
+            self.tools = self.tools + [t for t in SKILL_TOOLS if t["name"] in READ_ONLY_SKILL_NAMES]
+        self._allowed_names = {t["name"] for t in self.tools}
 
     def _build_system_prompt(self, role: str) -> str:
         return (
@@ -55,10 +73,12 @@ class SubagentRunner:
 
             tool_responses = []
             for tc in response.tool_calls:
-                if tc.name not in READ_ONLY_TOOL_NAMES:
+                if tc.name not in self._allowed_names:
                     output = f"ERROR: Subagent is read-only; tool '{tc.name}' is not allowed."
-                else:
+                elif tc.name in READ_ONLY_TOOL_NAMES:
                     output = execute_system_tool(tc.name, tc.args)
+                else:
+                    output = execute_skill_tool(tc.name, tc.args)
                 tool_responses.append(
                     {
                         "tool_call_id": tc.id,

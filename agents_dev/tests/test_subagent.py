@@ -3,14 +3,19 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from core.engine import AgenticEngine
-from core.subagent import READ_ONLY_TOOL_NAMES, SubagentRunner
+from core.subagent import READ_ONLY_SKILL_NAMES, READ_ONLY_TOOL_NAMES, SubagentRunner
 
 
 class TestSubagentRunner(unittest.TestCase):
-    def test_subagent_exposes_only_read_only_tools(self):
-        runner = SubagentRunner(provider=MagicMock())
-        exposed = {t["name"] for t in runner.tools}
-        self.assertEqual(exposed, READ_ONLY_TOOL_NAMES)
+    def test_subagent_exposes_only_read_only_tools_by_default_and_audit_skills_when_enabled(self):
+        explorer = SubagentRunner(provider=MagicMock())
+        self.assertEqual({t["name"] for t in explorer.tools}, READ_ONLY_TOOL_NAMES)
+
+        auditor = SubagentRunner(provider=MagicMock(), allow_audit_skills=True)
+        auditor_tools = {t["name"] for t in auditor.tools}
+        self.assertEqual(auditor_tools, READ_ONLY_TOOL_NAMES | READ_ONLY_SKILL_NAMES)
+        self.assertNotIn("scaffold_test", auditor_tools)
+        self.assertNotIn("patch_file", auditor_tools)
 
     def test_subagent_blocks_write_tool_if_model_requests_it(self):
         mock_provider = MagicMock()

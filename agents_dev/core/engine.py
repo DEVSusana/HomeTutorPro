@@ -133,7 +133,7 @@ You are running directly inside the user's project workspace.
             role = args.get("role", "Codebase Explorer")
             task = args.get("task", "")
             print(f"    🛰️ Launching subagent [{self._subagents_used}/{self.max_subagents}] ({role})...")
-            return SubagentRunner(provider=self.provider).run(role=role, task=task)
+            return SubagentRunner(provider=self.provider, allow_audit_skills=True).run(role=role, task=task)
         if any(t["name"] == name for t in SYSTEM_TOOLS):
             return execute_system_tool(name, args)
         elif any(t["name"] == name for t in SKILL_TOOLS):
