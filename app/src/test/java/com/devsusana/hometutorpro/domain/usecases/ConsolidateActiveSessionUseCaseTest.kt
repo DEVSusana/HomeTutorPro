@@ -26,7 +26,7 @@ class ConsolidateActiveSessionUseCaseTest {
     private val getStudentByIdUseCase: IGetStudentByIdUseCase = mockk()
     private val addToBalanceUseCase: IAddToBalanceUseCase = mockk()
     private val updateLastClassDateUseCase: IUpdateLastClassDateUseCase = mockk()
-    private val startActiveSessionUseCase: IStartActiveSessionUseCase = mockk(relaxed = true)
+    private val activeSessionRepository: com.devsusana.hometutorpro.domain.repository.IActiveSessionRepository = mockk(relaxed = true)
 
     private lateinit var useCase: ConsolidateActiveSessionUseCase
 
@@ -47,7 +47,7 @@ class ConsolidateActiveSessionUseCaseTest {
             getStudentByIdUseCase,
             addToBalanceUseCase,
             updateLastClassDateUseCase,
-            startActiveSessionUseCase
+            activeSessionRepository
         )
 
         every { getCurrentUserUseCase() } returns MutableStateFlow(testUser)
@@ -125,7 +125,7 @@ class ConsolidateActiveSessionUseCaseTest {
         assertTrue(result is Result.Success)
         assertEquals(true, (result as Result.Success).data)
         coVerify(exactly = 1) { addToBalanceUseCase("tutor123", "student_ana", 20.0) }
-        coVerify(exactly = 1) { startActiveSessionUseCase(matureSession.copy(isBilled = true)) }
+        coVerify(exactly = 1) { activeSessionRepository.markSessionAsBilled() }
     }
 
     @Test

@@ -132,6 +132,18 @@ class ActiveSessionRepositoryImpl internal constructor(
         clearSessionSync()
     }
 
+    override suspend fun markSessionAsBilled(): com.devsusana.hometutorpro.domain.core.Result<Unit, com.devsusana.hometutorpro.domain.core.DomainError> = withContext(ioDispatcher) {
+        try {
+            prefs.edit().putBoolean(KEY_IS_BILLED, true).apply()
+            com.devsusana.hometutorpro.domain.core.Result.Success(Unit)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLogger.e(TAG, "Failed to mark active session as billed: ${e.message}", e)
+            com.devsusana.hometutorpro.domain.core.Result.Error(com.devsusana.hometutorpro.domain.core.DomainError.Unknown)
+        }
+    }
+
     private fun clearSessionSync(): com.devsusana.hometutorpro.domain.core.Result<Unit, com.devsusana.hometutorpro.domain.core.DomainError> {
         return try {
             prefs.edit().clear().apply()

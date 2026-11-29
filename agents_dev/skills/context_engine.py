@@ -102,7 +102,8 @@ def get_component_boundaries(component_type: str) -> dict:
             ],
             "out_of_scope": [
                 "Direct database queries without repository contract",
-                "UI rendering logic"
+                "UI rendering logic",
+                "Wrapping reactive StateFlow<ConcreteType> / Flow<ConcreteType> streams in Result<..., DomainError> when no domain error states exist"
             ]
         },
         COMPONENT_INTERNAL_DELEGATE: {

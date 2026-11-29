@@ -29,4 +29,11 @@ interface IActiveSessionRepository {
      * @return [Result.Success] with [Unit] when cleared, or [Result.Error] with [DomainError] on failure.
      */
     suspend fun stopSession(): Result<Unit, DomainError>
+
+    /**
+     * Marks the currently persisted active session as billed (`isBilled = true`) to prevent double charging.
+     *
+     * @return [Result.Success] with [Unit] when updated, or [Result.Error] with [DomainError] on failure.
+     */
+    suspend fun markSessionAsBilled(): Result<Unit, DomainError>
 }
