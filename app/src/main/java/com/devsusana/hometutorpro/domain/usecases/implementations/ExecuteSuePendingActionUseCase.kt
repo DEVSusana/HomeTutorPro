@@ -34,8 +34,4 @@ class ExecuteSuePendingActionUseCase @Inject constructor(
             is SuePendingAction.UpdateStudentCourse -> studentTools.executeUpdateCourseAction(action)
         }
     }
-
-    override suspend fun getConflictFreeSlots(dayOfWeek: Int?): SueOperationResult {
-        return scheduleTools.getFreeSlots(dayOfWeek = dayOfWeek)
-    }
 }

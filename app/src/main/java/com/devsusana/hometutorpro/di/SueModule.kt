@@ -117,6 +117,12 @@ abstract class SueModule {
 
     @Binds
     @Singleton
+    abstract fun bindGetConflictFreeSlotsUseCase(
+        impl: com.devsusana.hometutorpro.domain.usecases.implementations.GetConflictFreeSlotsUseCase
+    ): com.devsusana.hometutorpro.domain.usecases.IGetConflictFreeSlotsUseCase
+
+    @Binds
+    @Singleton
     abstract fun bindSpanishPhoneticMatcher(
         impl: com.devsusana.hometutorpro.domain.usecases.implementations.sue.SpanishPhoneticMatcher
     ): com.devsusana.hometutorpro.domain.usecases.implementations.sue.ISpanishPhoneticMatcher
