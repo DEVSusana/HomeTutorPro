@@ -250,6 +250,46 @@ class StudentFinanceDelegateTest {
     }
 
     @Test
+    fun `stopClass keeps activeSessionStudentId and shows error when stopSession fails`() = testScope.runTest {
+        val getActiveSession: com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase = mockk()
+        val consolidateActiveSession: com.devsusana.hometutorpro.domain.usecases.IConsolidateActiveSessionUseCase = mockk()
+        val stopActiveSession: com.devsusana.hometutorpro.domain.usecases.IStopActiveSessionUseCase = mockk()
+        val cancelNotification: com.devsusana.hometutorpro.domain.usecases.ICancelClassEndNotificationUseCase = mockk(relaxed = true)
+        val session = com.devsusana.hometutorpro.domain.entities.ActiveSession(
+            studentId = "1",
+            studentName = "Test Student",
+            startTimeMillis = System.currentTimeMillis(),
+            durationMinutes = 60L,
+            isOngoing = true,
+            tutorId = "prof1",
+            isBilled = false
+        )
+        coEvery { getActiveSession() } returns Result.Success(session)
+        coEvery { consolidateActiveSession(session) } returns Result.Success(false)
+        coEvery { stopActiveSession() } returns Result.Error(DomainError.Unknown)
+
+        val customDelegate = StudentFinanceDelegate(
+            registerPaymentUseCase,
+            addToBalanceUseCase,
+            updateBalanceUseCase,
+            saveStudentUseCase,
+            application,
+            stopActiveSessionUseCase = stopActiveSession,
+            getActiveSessionUseCase = getActiveSession,
+            consolidateActiveSessionUseCase = consolidateActiveSession,
+            cancelClassEndNotificationUseCase = cancelNotification
+        )
+        val state = MutableStateFlow(StudentDetailState(student = testStudent, activeSessionStudentId = "1", activeSessionStudentName = "Test Student"))
+
+        customDelegate.stopClass(state, this)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("1", state.value.activeSessionStudentId)
+        assertNotNull(state.value.errorMessage)
+        verify(exactly = 0) { cancelNotification() }
+    }
+
+    @Test
     fun `startClass with zero duration shows error`() = testScope.runTest {
         // Given
         val state = MutableStateFlow(StudentDetailState(student = testStudent))

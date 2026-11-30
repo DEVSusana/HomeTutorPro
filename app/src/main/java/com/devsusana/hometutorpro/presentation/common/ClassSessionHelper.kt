@@ -93,7 +93,15 @@ object ClassSessionHelper {
         }
 
         val wasBilled = (consolidationResult as? Result.Success)?.data == true
-        stopActiveSessionUseCase?.invoke()
+        val stopResult = stopActiveSessionUseCase?.invoke()
+        if (stopResult is Result.Error<*>) {
+            return SessionActionResult(
+                isSuccess = false,
+                activeSessionStudentId = activeSession?.studentId,
+                activeSessionStudentName = activeSession?.studentName,
+                message = application.getString(R.string.student_detail_error_unexpected)
+            )
+        }
         cancelClassEndNotificationUseCase?.invoke()
         ClassTimerWidget.updateWidget(application)
 

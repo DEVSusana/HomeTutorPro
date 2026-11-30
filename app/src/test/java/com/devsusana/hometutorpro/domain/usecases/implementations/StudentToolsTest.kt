@@ -450,6 +450,51 @@ class StudentToolsTest {
         assertEquals("stu-1", action.studentId)
     }
 
+    @Test
+    fun `executeStartClass aborts if an unconfirmed conflicting session started after preparation`() = runTest {
+        val getActiveSession: com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase = mockk()
+        val newlyStartedSession = com.devsusana.hometutorpro.domain.entities.ActiveSession(
+            studentId = "stu-other",
+            studentName = "Pablo López",
+            startTimeMillis = System.currentTimeMillis(),
+            durationMinutes = 60L,
+            isOngoing = true,
+            tutorId = "prof-1",
+            isBilled = false
+        )
+        every { authRepository.currentUser } returns MutableStateFlow(User(uid = "prof-1", email = "test@example.com", displayName = "Professor"))
+        coEvery { getStudentByIdUseCase("prof-1", "stu-1") } returns flowOf(fullStudent)
+        coEvery { getActiveSession() } returns Result.Success(newlyStartedSession)
+
+        val toolsWithSession = StudentTools(
+            queryStudentsUseCase = queryStudentsUseCase,
+            registerPaymentUseCase = registerPaymentUseCase,
+            addToBalanceUseCase = addToBalanceUseCase,
+            saveStudentUseCase = saveStudentUseCase,
+            deleteStudentUseCase = deleteStudentUseCase,
+            getStudentByIdUseCase = getStudentByIdUseCase,
+            scheduleClassEndNotificationUseCase = scheduleClassEndNotificationUseCase,
+            authRepository = authRepository,
+            getSharedResourcesUseCase = getSharedResourcesUseCase,
+            agentContextRepository = agentContextRepository,
+            phoneticMatcher = com.devsusana.hometutorpro.domain.usecases.implementations.sue.SpanishPhoneticMatcher(),
+            startActiveSessionUseCase = startActiveSessionUseCase,
+            getActiveSessionUseCase = getActiveSession
+        )
+
+        val unconfirmedAction = SuePendingAction.StartClass(
+            studentName = "María García",
+            studentId = "stu-1",
+            durationMinutes = 60,
+            activeConflictStudentName = null
+        )
+
+        val result = toolsWithSession.executeStartClass(unconfirmedAction)
+
+        assertTrue(result is SueOperationResult.Execute.Error)
+        coVerify(exactly = 0) { startActiveSessionUseCase(any()) }
+    }
+
     // ──────────────────────────────────────────────────────────────────────────
     // prepareCreateStudent & executeCreateStudent
     // ──────────────────────────────────────────────────────────────────────────

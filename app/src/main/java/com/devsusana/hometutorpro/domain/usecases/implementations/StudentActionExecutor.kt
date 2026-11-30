@@ -71,11 +71,21 @@ internal object StudentActionExecutor {
 
         val existingSession = getActiveSessionUseCase?.invoke()?.getOrNull()?.takeIf { it.isOngoing }
         if (existingSession != null) {
+            val isConfirmedReplacement =
+                action.activeConflictStudentName != null && existingSession.studentId != action.studentId
+            if (!isConfirmedReplacement) {
+                // Another session became active after preparation (or same student is already active);
+                // abort instead of silently replacing it without fresh confirmation.
+                return SueOperationResult.Execute.Error(DomainError.Unknown)
+            }
             val consolidationResult = consolidateActiveSessionUseCase?.invoke(existingSession)
             if (consolidationResult is Result.Error) {
                 return SueOperationResult.Execute.Error(consolidationResult.error)
             }
-            stopActiveSessionUseCase?.invoke()
+            val stopResult = stopActiveSessionUseCase?.invoke()
+            if (stopResult is Result.Error) {
+                return SueOperationResult.Execute.Error(stopResult.error)
+            }
             cancelClassEndNotificationUseCase?.invoke()
         }
 

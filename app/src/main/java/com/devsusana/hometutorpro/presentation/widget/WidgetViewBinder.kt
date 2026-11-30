@@ -234,6 +234,11 @@ object WidgetViewBinder {
             }
 
             val isToday = nextClass.date == LocalDate.now()
+            if (nextClass.date.isAfter(LocalDate.now())) {
+                WidgetRefreshScheduler.scheduleMidnightRefresh(context)
+            } else {
+                WidgetRefreshScheduler.cancelMidnightRefresh(context)
+            }
             if (isActionsEnabled && isToday) {
                 views.setViewVisibility(R.id.btn_start_class, View.VISIBLE)
 
@@ -272,6 +277,7 @@ object WidgetViewBinder {
                 views.setViewVisibility(R.id.btn_start_class, View.GONE)
             }
         } else {
+            WidgetRefreshScheduler.cancelMidnightRefresh(context)
             views.setViewVisibility(R.id.widget_class_tag_badge, View.GONE)
             views.setViewVisibility(R.id.layout_aux_info, View.GONE)
             views.setViewVisibility(R.id.widget_door_code_text, View.GONE)

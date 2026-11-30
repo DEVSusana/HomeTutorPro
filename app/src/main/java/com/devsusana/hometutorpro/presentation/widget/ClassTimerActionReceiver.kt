@@ -140,18 +140,16 @@ class ClassTimerActionReceiver : BroadcastReceiver() {
             return
         }
 
-        // Prevent starting a future-day class prematurely from the widget
+        // Reject missing, malformed, past, or future scheduled dates so stale widget intents cannot start wrong-day classes
         val scheduledDateStr = intent.getStringExtra(ClassTimerWidget.EXTRA_SCHEDULED_DATE)
-        if (!scheduledDateStr.isNullOrBlank()) {
-            val scheduledDate = try {
-                java.time.LocalDate.parse(scheduledDateStr)
-            } catch (_: Exception) {
-                null
-            }
-            if (scheduledDate != null && scheduledDate.isAfter(java.time.LocalDate.now())) {
-                SafeLogger.w(TAG, "Cannot start class: Scheduled date $scheduledDate is in the future")
-                return
-            }
+        val scheduledDate = try {
+            if (scheduledDateStr.isNullOrBlank()) null else java.time.LocalDate.parse(scheduledDateStr)
+        } catch (_: Exception) {
+            null
+        }
+        if (scheduledDate != java.time.LocalDate.now()) {
+            SafeLogger.w(TAG, "Cannot start class: Scheduled date '$scheduledDateStr' does not match today")
+            return
         }
 
         val student = getStudentByIdUseCase(tutorId, explicitStudentId).firstOrNull()

@@ -118,6 +118,7 @@ class ClassTimerActionReceiverRobolectricTest {
         val intent = Intent(ClassTimerActionReceiver.ACTION_START_CLASS).apply {
             putExtra(ClassTimerWidget.EXTRA_STUDENT_ID, "student_pablo")
             putExtra(ClassTimerWidget.EXTRA_DURATION_MINUTES, 60L)
+            putExtra(ClassTimerWidget.EXTRA_SCHEDULED_DATE, java.time.LocalDate.now().toString())
         }
 
         receiver.handleStartClass(context, intent)
@@ -138,6 +139,7 @@ class ClassTimerActionReceiverRobolectricTest {
             putExtra(ClassTimerWidget.EXTRA_STUDENT_ID, "student_pablo")
             putExtra(ClassTimerWidget.EXTRA_DURATION_MINUTES, 60L)
             putExtra(ClassTimerWidget.EXTRA_TUTOR_ID, "user123")
+            putExtra(ClassTimerWidget.EXTRA_SCHEDULED_DATE, java.time.LocalDate.now().toString())
         }
 
         receiver.handleStartClass(context, intent)
@@ -172,6 +174,28 @@ class ClassTimerActionReceiverRobolectricTest {
         }
 
         receiver.handleStartClass(context, intent)
+
+        coVerify(exactly = 0) {
+            startActiveSessionUseCase(any())
+            addToBalanceUseCase(any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `start class scheduled for past date or missing date aborts safely`() = runTest {
+        val yesterday = java.time.LocalDate.now().minusDays(1).toString()
+        val pastIntent = Intent(ClassTimerActionReceiver.ACTION_START_CLASS).apply {
+            putExtra(ClassTimerWidget.EXTRA_STUDENT_ID, "student_pablo")
+            putExtra(ClassTimerWidget.EXTRA_DURATION_MINUTES, 60L)
+            putExtra(ClassTimerWidget.EXTRA_SCHEDULED_DATE, yesterday)
+        }
+        val missingDateIntent = Intent(ClassTimerActionReceiver.ACTION_START_CLASS).apply {
+            putExtra(ClassTimerWidget.EXTRA_STUDENT_ID, "student_pablo")
+            putExtra(ClassTimerWidget.EXTRA_DURATION_MINUTES, 60L)
+        }
+
+        receiver.handleStartClass(context, pastIntent)
+        receiver.handleStartClass(context, missingDateIntent)
 
         coVerify(exactly = 0) {
             startActiveSessionUseCase(any())
@@ -258,6 +282,7 @@ class ClassTimerActionReceiverRobolectricTest {
         val intent = Intent(ClassTimerActionReceiver.ACTION_START_CLASS).apply {
             putExtra(ClassTimerWidget.EXTRA_STUDENT_ID, "student_pablo")
             putExtra(ClassTimerWidget.EXTRA_DURATION_MINUTES, 60L)
+            putExtra(ClassTimerWidget.EXTRA_SCHEDULED_DATE, java.time.LocalDate.now().toString())
         }
 
         receiver.handleStartClass(context, intent)

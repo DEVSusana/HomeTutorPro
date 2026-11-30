@@ -185,7 +185,14 @@ class StudentFinanceDelegate @Inject constructor(
             }
 
             val wasBilled = (consolidationResult as? Result.Success)?.data == true
-            stopActiveSessionUseCase?.invoke()
+            val stopResult = stopActiveSessionUseCase?.invoke()
+            if (stopResult is Result.Error) {
+                state.value = state.value.copy(
+                    isLoading = false,
+                    errorMessage = application.getString(R.string.student_detail_error_unexpected)
+                )
+                return@launch
+            }
             cancelClassEndNotificationUseCase?.invoke()
             ClassTimerWidget.updateWidget(application)
 
