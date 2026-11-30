@@ -12,6 +12,14 @@ import com.devsusana.hometutorpro.domain.usecases.IQueryStudentsForAgentUseCase
  */
 internal object StudentActionPreparer {
 
+    /**
+     * Resolves a student by name and builds a pending confirmation action.
+     *
+     * @param studentName Partial or full student name.
+     * @param queryStudentsUseCase Query use case used to look up the student.
+     * @param buildAction Factory building the [SuePendingAction] for the matched student.
+     * @return Preparation result with the built action or [SueOperationResult.ErrorType.STUDENT_NOT_FOUND].
+     */
     suspend fun prepareForStudent(
         studentName: String,
         queryStudentsUseCase: IQueryStudentsForAgentUseCase,
@@ -22,6 +30,15 @@ internal object StudentActionPreparer {
         return SueOperationResult.Prepare.Success(buildAction(match))
     }
 
+    /**
+     * Prepares a start-class action or a stop-class prompt if a session is already active.
+     *
+     * @param studentName Target student name.
+     * @param durationMinutes Requested class duration in minutes.
+     * @param queryStudentsUseCase Query use case used to look up the student.
+     * @param getActiveSessionUseCase Optional use case to check for ongoing sessions.
+     * @return Preparation result with [SuePendingAction.StopClass], [SuePendingAction.StartClass], or error.
+     */
     suspend fun prepareStartClass(
         studentName: String,
         durationMinutes: Int,
@@ -47,6 +64,15 @@ internal object StudentActionPreparer {
         return SueOperationResult.Prepare.Success(action)
     }
 
+    /**
+     * Validates inputs and prepares a student creation confirmation action.
+     *
+     * @param name Student full name.
+     * @param course Student course or grade.
+     * @param subjects Subjects taught.
+     * @param pricePerHour Hourly rate in euros.
+     * @return Preparation result with [SuePendingAction.CreateStudent] or validation error.
+     */
     fun prepareCreateStudent(
         name: String,
         course: String,
@@ -70,6 +96,14 @@ internal object StudentActionPreparer {
         )
     }
 
+    /**
+     * Prepares an address update action, preserving existing address when appending intercom info.
+     *
+     * @param studentName Target student name.
+     * @param address New address or intercom detail.
+     * @param queryStudentsUseCase Query use case used to look up the student.
+     * @return Preparation result with [SuePendingAction.UpdateStudentAddress] or error.
+     */
     suspend fun prepareUpdateAddressAction(
         studentName: String,
         address: String,
@@ -97,6 +131,14 @@ internal object StudentActionPreparer {
         )
     }
 
+    /**
+     * Validates the hourly rate and prepares a price update action.
+     *
+     * @param studentName Target student name.
+     * @param pricePerHour New hourly rate (must be in `(0.0, 500.0]`).
+     * @param queryStudentsUseCase Query use case used to look up the student.
+     * @return Preparation result with [SuePendingAction.UpdateStudentPrice] or error.
+     */
     suspend fun prepareUpdatePriceAction(
         studentName: String,
         pricePerHour: Double,
@@ -113,6 +155,14 @@ internal object StudentActionPreparer {
         }
     }
 
+    /**
+     * Validates and prepares a phone number update action.
+     *
+     * @param studentName Target student name.
+     * @param phone New phone number.
+     * @param queryStudentsUseCase Query use case used to look up the student.
+     * @return Preparation result with [SuePendingAction.UpdateStudentPhone] or error.
+     */
     suspend fun prepareUpdatePhoneAction(
         studentName: String,
         phone: String,
@@ -127,6 +177,14 @@ internal object StudentActionPreparer {
         }
     }
 
+    /**
+     * Validates and prepares a course update action.
+     *
+     * @param studentName Target student name.
+     * @param course New course or grade.
+     * @param queryStudentsUseCase Query use case used to look up the student.
+     * @return Preparation result with [SuePendingAction.UpdateStudentCourse] or error.
+     */
     suspend fun prepareUpdateCourseAction(
         studentName: String,
         course: String,

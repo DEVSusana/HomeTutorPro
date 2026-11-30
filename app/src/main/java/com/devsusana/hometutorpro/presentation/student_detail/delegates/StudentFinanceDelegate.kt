@@ -23,6 +23,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/**
+ * Delegate handling student financial operations (payments, balance updates, and class sessions)
+ * for [StudentDetailViewModel].
+ */
 class StudentFinanceDelegate @Inject constructor(
     private val registerPaymentUseCase: IRegisterPaymentUseCase,
     private val addToBalanceUseCase: IAddToBalanceUseCase,
@@ -110,6 +114,7 @@ class StudentFinanceDelegate @Inject constructor(
         }
     }
 
+    /** @inheritDoc */
     override fun startClass(
         professorId: String,
         studentId: String,
@@ -166,6 +171,7 @@ class StudentFinanceDelegate @Inject constructor(
         }
     }
 
+    /** @inheritDoc */
     override fun stopClass(
         state: MutableStateFlow<StudentDetailState>,
         scope: CoroutineScope
@@ -210,6 +216,7 @@ class StudentFinanceDelegate @Inject constructor(
         }
     }
 
+    /** @inheritDoc */
     override fun refreshActiveSession(
         state: MutableStateFlow<StudentDetailState>,
         scope: CoroutineScope

@@ -9,6 +9,14 @@ import com.devsusana.hometutorpro.domain.entities.SuePendingAction
  */
 internal object SuePendingActionFormatter {
 
+    /**
+     * Formats the confirmation prompt for a prepared [action].
+     *
+     * @param action Pending action awaiting user confirmation.
+     * @param epochMillisToLabel Formatter converting epoch milliseconds to a localized date string.
+     * @param dayName Formatter converting ISO day-of-week integer to a localized day name.
+     * @return Localized Spanish confirmation question.
+     */
     fun formatPreparationConfirmation(
         action: SuePendingAction,
         epochMillisToLabel: (Long) -> String,
@@ -77,6 +85,12 @@ internal object SuePendingActionFormatter {
             "¿Confirmas actualizar el curso de ${action.studentName} a: '${action.course}'? Di sí para confirmar o no para cancelar."
     }
 
+    /**
+     * Formats a user-facing error message for a failed preparation [result].
+     *
+     * @param result Preparation error result.
+     * @return Localized Spanish error message.
+     */
     fun formatPreparationError(result: SueOperationResult.Prepare.Error): String {
         if (result.details != null) return result.details
         return when (result.errorType) {
@@ -91,6 +105,14 @@ internal object SuePendingActionFormatter {
         }
     }
 
+    /**
+     * Formats the success message after executing a confirmed [action].
+     *
+     * @param action Executed pending action.
+     * @param epochMillisToLabel Formatter converting epoch milliseconds to a localized date string.
+     * @param dayName Formatter converting ISO day-of-week integer to a localized day name.
+     * @return Localized Spanish confirmation message.
+     */
     fun formatExecutionSuccess(
         action: SuePendingAction,
         epochMillisToLabel: (Long) -> String,

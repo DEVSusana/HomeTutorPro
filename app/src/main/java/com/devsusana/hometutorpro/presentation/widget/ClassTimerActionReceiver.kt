@@ -92,7 +92,8 @@ class ClassTimerActionReceiver : BroadcastReceiver() {
 
         val isActionsEnabled = try {
             configRepository.isWidgetActionsEnabled()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            SafeLogger.e(TAG, "Error fetching widget actions config, defaulting to enabled", e)
             true
         }
         if (action == ACTION_START_CLASS && !isActionsEnabled) {

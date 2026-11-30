@@ -103,15 +103,13 @@ object WidgetViewBinder {
 
         // Next class preview while active class is running
         if (nextClass != null) {
+            val classStart = WidgetTimeFormatter.parseTimeSafely(nextClass.startTime)
+            val sessionEnd = Instant.ofEpochMilli(activeSession.startTimeMillis)
+                .atZone(ZoneId.systemDefault()).toLocalTime()
+                .plusMinutes(activeSession.durationMinutes)
             val isSameActive = nextClass.student.id == activeSession.studentId &&
                 nextClass.date == LocalDate.now() &&
-                try {
-                    val classStart = WidgetTimeFormatter.parseTimeSafely(nextClass.startTime)
-                    val sessionEnd = Instant.ofEpochMilli(activeSession.startTimeMillis)
-                        .atZone(ZoneId.systemDefault()).toLocalTime()
-                        .plusMinutes(activeSession.durationMinutes)
-                    classStart != null && classStart.isBefore(sessionEnd)
-                } catch (_: Exception) { false }
+                classStart != null && classStart.isBefore(sessionEnd)
 
             if (!isSameActive) {
                 val dateLabel = WidgetTimeFormatter.formatScheduleDate(context, nextClass.date)
@@ -243,13 +241,11 @@ object WidgetViewBinder {
                 views.setViewVisibility(R.id.btn_start_class, View.VISIBLE)
 
                 // Calculate duration in minutes safely
-                val durationMinutes = try {
-                    val start = WidgetTimeFormatter.parseTimeSafely(nextClass.startTime)
-                    val end = WidgetTimeFormatter.parseTimeSafely(nextClass.endTime)
-                    if (start != null && end != null) {
-                        Duration.between(start, end).toMinutes().coerceAtLeast(15)
-                    } else 60L
-                } catch (_: Exception) {
+                val start = WidgetTimeFormatter.parseTimeSafely(nextClass.startTime)
+                val end = WidgetTimeFormatter.parseTimeSafely(nextClass.endTime)
+                val durationMinutes = if (start != null && end != null) {
+                    Duration.between(start, end).toMinutes().coerceAtLeast(15)
+                } else {
                     60L
                 }
 
