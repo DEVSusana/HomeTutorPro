@@ -101,6 +101,9 @@ internal object StudentActionExecutor {
         val student = getStudentByIdUseCase(professorId, action.studentId).first()
             ?: return SueOperationResult.Execute.Error(DomainError.StudentNotFound)
 
+        val startUseCase = startActiveSessionUseCase
+            ?: return SueOperationResult.Execute.Error(DomainError.Unknown)
+
         val existingSession = getActiveSessionUseCase?.invoke()?.getOrNull()?.takeIf { it.isOngoing }
         if (existingSession != null) {
             val isConfirmedReplacement =
@@ -114,7 +117,9 @@ internal object StudentActionExecutor {
             if (consolidationResult is Result.Error) {
                 return SueOperationResult.Execute.Error(consolidationResult.error)
             }
-            val stopResult = stopActiveSessionUseCase?.invoke()
+            val stopUseCase = stopActiveSessionUseCase
+                ?: return SueOperationResult.Execute.Error(DomainError.Unknown)
+            val stopResult = stopUseCase()
             if (stopResult is Result.Error) {
                 return SueOperationResult.Execute.Error(stopResult.error)
             }
@@ -122,7 +127,7 @@ internal object StudentActionExecutor {
         }
 
         val sessionStartTime = dateTimeProvider?.currentTimeMillis() ?: System.currentTimeMillis()
-        val sessionResult = startActiveSessionUseCase?.invoke(
+        val sessionResult = startUseCase(
             ActiveSession(
                 studentId = student.id,
                 studentName = student.name,
@@ -160,12 +165,17 @@ internal object StudentActionExecutor {
         cancelClassEndNotificationUseCase: ICancelClassEndNotificationUseCase?,
         widgetUpdater: IWidgetUpdater?
     ): SueOperationResult.Execute {
+        val stopUseCase = stopActiveSessionUseCase
+            ?: return SueOperationResult.Execute.Error(DomainError.Unknown)
         val activeSession = getActiveSessionUseCase?.invoke()?.getOrNull()
         val consolidationResult = consolidateActiveSessionUseCase?.invoke(activeSession)
         if (consolidationResult is Result.Error) {
             return SueOperationResult.Execute.Error(consolidationResult.error)
         }
-        stopActiveSessionUseCase?.invoke()
+        val stopResult = stopUseCase()
+        if (stopResult is Result.Error) {
+            return SueOperationResult.Execute.Error(stopResult.error)
+        }
         cancelClassEndNotificationUseCase?.invoke()
         widgetUpdater?.updateWidget()
         return SueOperationResult.Execute.Success(action)

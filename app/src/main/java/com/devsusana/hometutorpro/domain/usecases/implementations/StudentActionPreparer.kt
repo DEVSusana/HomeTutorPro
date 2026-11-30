@@ -12,6 +12,10 @@ import com.devsusana.hometutorpro.domain.usecases.IQueryStudentsForAgentUseCase
  */
 internal object StudentActionPreparer {
 
+    private const val MIN_HOURLY_RATE_EUROS = 0.0
+    private const val MAX_HOURLY_RATE_EUROS = 500.0
+    private val INTERCOM_PREFIXES = listOf("Portero:", "Código:", "Telefonillo:", "Intercom:", "Timbre:")
+
     /**
      * Resolves a student by name and builds a pending confirmation action.
      *
@@ -85,10 +89,10 @@ internal object StudentActionPreparer {
                 "El nombre del alumno no puede estar vacío."
             )
         }
-        if (pricePerHour <= 0) {
+        if (pricePerHour <= MIN_HOURLY_RATE_EUROS || pricePerHour > MAX_HOURLY_RATE_EUROS) {
             return SueOperationResult.Prepare.Error(
                 SueOperationResult.ErrorType.UNKNOWN,
-                "El precio por hora debe ser mayor que cero."
+                "El precio por hora debe ser un valor válido mayor que cero."
             )
         }
         return SueOperationResult.Prepare.Success(
@@ -115,11 +119,7 @@ internal object StudentActionPreparer {
             return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.UNKNOWN, "La dirección no puede estar vacía.")
         }
         val finalAddress = if (match.address.isNotBlank() &&
-            (address.startsWith("Portero:", ignoreCase = true) ||
-                address.startsWith("Código:", ignoreCase = true) ||
-                address.startsWith("Telefonillo:", ignoreCase = true) ||
-                address.startsWith("Intercom:", ignoreCase = true) ||
-                address.startsWith("Timbre:", ignoreCase = true)) &&
+            INTERCOM_PREFIXES.any { address.startsWith(it, ignoreCase = true) } &&
             !match.address.contains(address, ignoreCase = true)
         ) {
             "${match.address.trim().trimEnd(',')}, $address"
@@ -144,7 +144,7 @@ internal object StudentActionPreparer {
         pricePerHour: Double,
         queryStudentsUseCase: IQueryStudentsForAgentUseCase
     ): SueOperationResult.Prepare {
-        if (pricePerHour <= 0.0 || pricePerHour > 500.0) {
+        if (pricePerHour <= MIN_HOURLY_RATE_EUROS || pricePerHour > MAX_HOURLY_RATE_EUROS) {
             return SueOperationResult.Prepare.Error(
                 SueOperationResult.ErrorType.UNKNOWN,
                 "El precio por hora debe ser un valor válido mayor que cero."
