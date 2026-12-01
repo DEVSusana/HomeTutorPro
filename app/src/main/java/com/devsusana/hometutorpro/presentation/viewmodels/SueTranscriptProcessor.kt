@@ -6,6 +6,7 @@ import com.devsusana.hometutorpro.domain.entities.SuePendingAction
 import com.devsusana.hometutorpro.domain.usecases.IGenerateSueResponseUseCase
 import com.devsusana.hometutorpro.domain.usecases.ISueAgent
 import com.devsusana.hometutorpro.presentation.sue.SueUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.Locale
@@ -91,6 +92,7 @@ internal object SueTranscriptProcessor {
                 recordResponse(transcription, cleanResponse, emptyList())
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             SafeLogger.e("SueVM", "Error processing agent query", e)
             uiState.update { it.copy(errorMessage = e.message) }
             recordResponse(transcription, "Lo siento, hubo un error al procesar tu consulta.", emptyList())

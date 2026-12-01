@@ -181,6 +181,7 @@ class WeeklyScheduleViewModel @Inject constructor(
         }
     }
 
+    /** Starts an active class session for [studentId] lasting [durationMinutes]. */
     fun startClass(studentId: String, durationMinutes: Int) {
         viewModelScope.launch {
             val uid = getCurrentUserUseCase().value?.uid ?: return@launch

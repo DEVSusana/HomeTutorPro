@@ -30,6 +30,14 @@ object ClassSessionHelper {
     /**
      * Starts an active class session for [student] with deferred billing (`isBilled = false`),
      * updates the home screen widget, and schedules the end-of-class notification.
+     *
+     * @param tutorId UID of the authenticated tutor.
+     * @param student Target student for the class session.
+     * @param durationMinutes Planned duration of the class in minutes.
+     * @param startActiveSessionUseCase Optional use case to persist the active session.
+     * @param scheduleClassEndNotificationUseCase Use case to schedule the end-of-class alarm.
+     * @param application Application context for widget refresh and localized messages.
+     * @return [SessionActionResult] describing whether the session started and updated UI state.
      */
     suspend fun startClassSession(
         tutorId: String,
@@ -71,6 +79,13 @@ object ClassSessionHelper {
     /**
      * Stops the ongoing active class session, consolidating billing only if at least 15 minutes
      * have elapsed, cancelling pending notifications, and updating the home screen widget.
+     *
+     * @param getActiveSessionUseCase Optional use case to read the active session.
+     * @param consolidateActiveSessionUseCase Optional use case to apply 15-minute deferred billing.
+     * @param stopActiveSessionUseCase Optional use case to clear the persisted active session.
+     * @param cancelClassEndNotificationUseCase Optional use case to cancel the scheduled notification.
+     * @param application Application context for widget refresh and localized messages.
+     * @return [SessionActionResult] indicating success/failure and localized feedback.
      */
     suspend fun stopClassSession(
         getActiveSessionUseCase: IGetActiveSessionUseCase?,
@@ -129,6 +144,9 @@ object ClassSessionHelper {
 
     /**
      * Returns the currently ongoing active session, or null if none.
+     *
+     * @param getActiveSessionUseCase Optional use case to query the persisted session.
+     * @return The active [ActiveSession] if ongoing, or `null` otherwise.
      */
     suspend fun getActiveSession(getActiveSessionUseCase: IGetActiveSessionUseCase?): ActiveSession? {
         return getActiveSessionUseCase?.invoke()?.getOrNull()?.takeIf { it.isOngoing }

@@ -42,6 +42,10 @@ interface IStudentFinanceDelegate {
 
     /**
      * Stops an ongoing active class session, applying the 15-minute billing rule.
+     *
+     * @param state Mutable state flow for the student detail screen.
+     * @param scope Coroutine scope to launch the operation in.
+     * @param onSuccess Callback invoked only after the session stops cleanly.
      */
     fun stopClass(
         state: MutableStateFlow<StudentDetailState>,
@@ -51,6 +55,9 @@ interface IStudentFinanceDelegate {
 
     /**
      * Refreshes the currently active session student ID in [state].
+     *
+     * @param state Mutable state flow for the student detail screen.
+     * @param scope Coroutine scope to launch the query in.
      */
     fun refreshActiveSession(
         state: MutableStateFlow<StudentDetailState>,

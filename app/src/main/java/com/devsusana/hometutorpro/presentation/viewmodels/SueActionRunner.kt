@@ -8,6 +8,7 @@ import com.devsusana.hometutorpro.domain.usecases.IGetConflictFreeSlotsUseCase
 import com.devsusana.hometutorpro.domain.usecases.ISueAgent
 import com.devsusana.hometutorpro.domain.usecases.implementations.sue.SueResponseFormatter
 import com.devsusana.hometutorpro.presentation.sue.SueUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.time.Instant
@@ -86,6 +87,7 @@ internal object SueActionRunner {
             }
             recordResponse(transcription, response, emptyList())
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             uiState.update { it.copy(errorMessage = e.message) }
             recordResponse(transcription, "Lo siento, no se pudo completar la acción.", emptyList())
         }
@@ -120,6 +122,7 @@ internal object SueActionRunner {
             }.trim()
             recordResponse(transcription, response, emptyList())
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             uiState.update { it.copy(errorMessage = e.message) }
             recordResponse(transcription, "Lo siento, no se pudo completar la acción.", emptyList())
         }

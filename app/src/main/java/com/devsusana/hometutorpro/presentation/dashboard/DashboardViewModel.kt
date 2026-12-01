@@ -182,6 +182,12 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Starts an active class session with deferred billing for [studentId].
+     *
+     * @param studentId Identifier of the student whose class is starting.
+     * @param durationMinutes Planned duration of the class in minutes.
+     */
     fun startClass(studentId: String, durationMinutes: Int) {
         viewModelScope.launch {
             val uid = getCurrentUserUseCase().value?.uid ?: return@launch
@@ -214,6 +220,8 @@ class DashboardViewModel @Inject constructor(
 
     /**
      * Stops the ongoing class session, applying the 15-minute billing threshold.
+     *
+     * @param onSuccess Callback invoked only after the active session stops cleanly.
      */
     fun stopClass(onSuccess: () -> Unit = {}) {
         viewModelScope.launch {
