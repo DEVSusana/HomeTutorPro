@@ -86,9 +86,8 @@ fun StudentDetailScreen(
         ActiveSessionConflictDialog(
             activeStudentName = state.activeSessionStudentName ?: "",
             onConfirmStopAndStart = {
-                viewModel.onEvent(StudentDetailEvent.StopClass)
                 showActiveConflictDialog = false
-                showStartClassDialog = true
+                viewModel.onEvent(StudentDetailEvent.StopClass { showStartClassDialog = true })
             },
             onDismiss = { showActiveConflictDialog = false }
         )

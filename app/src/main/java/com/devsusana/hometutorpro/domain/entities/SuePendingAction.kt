@@ -93,7 +93,8 @@ sealed class SuePendingAction {
         val studentName: String,
         val studentId: String,
         val durationMinutes: Int,
-        val activeConflictStudentName: String? = null
+        val activeConflictStudentName: String? = null,
+        val activeConflictStudentId: String? = null
     ) : SuePendingAction()
 
     /**

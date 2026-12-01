@@ -117,6 +117,7 @@ class ClassTimerWidget : AppWidgetProvider() {
                             nextStudentId = nextClass?.student?.id,
                             nextStartTime = nextClass?.startTime,
                             nextDate = nextClass?.date?.toString(),
+                            isNextClassToday = nextClass?.date == LocalDate.now(),
                             doorCode = null,
                             studentAddress = null,
                             completedToday = daySummary?.completedClassesToday ?: 0,
@@ -162,6 +163,7 @@ class ClassTimerWidget : AppWidgetProvider() {
                         nextStudentId = nextClass?.student?.id,
                         nextStartTime = nextClass?.startTime,
                         nextDate = nextClass?.date?.toString(),
+                        isNextClassToday = nextClass?.date == LocalDate.now(),
                         doorCode = doorCode,
                         studentAddress = studentAddress,
                         completedToday = daySummary.completedClassesToday,
@@ -289,11 +291,8 @@ class ClassTimerWidget : AppWidgetProvider() {
         }
 
         fun parseTimeSafely(timeStr: String): LocalTime? = WidgetTimeFormatter.parseTimeSafely(timeStr)
-
         fun formatLocalTime(context: Context, time: LocalTime): String = WidgetTimeFormatter.formatLocalTime(context, time)
-
         fun formatTimeDisplay(context: Context, rawTime: String): String = WidgetTimeFormatter.formatTimeDisplay(context, rawTime)
-
         fun formatScheduleDate(context: Context, date: LocalDate): String = WidgetTimeFormatter.formatScheduleDate(context, date)
     }
 }

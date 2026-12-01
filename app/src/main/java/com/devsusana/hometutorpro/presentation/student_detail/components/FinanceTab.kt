@@ -165,7 +165,7 @@ fun FinanceTab(
                 Button(
                     onClick = {
                         if (isClassActive) {
-                            onEvent(StudentDetailEvent.StopClass)
+                            onEvent(StudentDetailEvent.StopClass())
                         } else {
                             onStartClassClick()
                         }

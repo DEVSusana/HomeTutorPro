@@ -104,12 +104,16 @@ internal object StudentActionExecutor {
         val startUseCase = startActiveSessionUseCase
             ?: return SueOperationResult.Execute.Error(DomainError.Unknown)
 
-        val existingSession = getActiveSessionUseCase?.invoke()?.getOrNull()?.takeIf { it.isOngoing }
+        val activeSessionResult = getActiveSessionUseCase?.invoke()
+        if (activeSessionResult is Result.Error) {
+            return SueOperationResult.Execute.Error(activeSessionResult.error)
+        }
+        val existingSession = (activeSessionResult as? Result.Success)?.data?.takeIf { it.isOngoing }
         if (existingSession != null) {
             val isConfirmedReplacement =
-                action.activeConflictStudentName != null && existingSession.studentId != action.studentId
+                action.activeConflictStudentId != null && existingSession.studentId == action.activeConflictStudentId
             if (!isConfirmedReplacement) {
-                // Another session became active after preparation (or same student is already active);
+                // Another session became active (or changed identity) after preparation;
                 // abort instead of silently replacing it without fresh confirmation.
                 return SueOperationResult.Execute.Error(DomainError.Unknown)
             }
@@ -167,7 +171,15 @@ internal object StudentActionExecutor {
     ): SueOperationResult.Execute {
         val stopUseCase = stopActiveSessionUseCase
             ?: return SueOperationResult.Execute.Error(DomainError.Unknown)
-        val activeSession = getActiveSessionUseCase?.invoke()?.getOrNull()
+        val activeSessionResult = getActiveSessionUseCase?.invoke()
+        if (activeSessionResult is Result.Error) {
+            return SueOperationResult.Execute.Error(activeSessionResult.error)
+        }
+        val activeSession = (activeSessionResult as? Result.Success)?.data
+        if (activeSession != null && activeSession.isOngoing && activeSession.studentId != action.studentId) {
+            // Active session belongs to a different student than the confirmed StopClass action
+            return SueOperationResult.Execute.Error(DomainError.Unknown)
+        }
         val consolidationResult = consolidateActiveSessionUseCase?.invoke(activeSession)
         if (consolidationResult is Result.Error) {
             return SueOperationResult.Execute.Error(consolidationResult.error)

@@ -79,7 +79,16 @@ object ClassSessionHelper {
         cancelClassEndNotificationUseCase: ICancelClassEndNotificationUseCase?,
         application: Application
     ): SessionActionResult {
-        val activeSession = getActiveSessionUseCase?.invoke()?.getOrNull()
+        val activeSessionResult = getActiveSessionUseCase?.invoke()
+        if (activeSessionResult is Result.Error<*>) {
+            return SessionActionResult(
+                isSuccess = false,
+                activeSessionStudentId = null,
+                activeSessionStudentName = null,
+                message = application.getString(R.string.student_detail_error_unexpected)
+            )
+        }
+        val activeSession = (activeSessionResult as? Result.Success)?.data
         val consolidationResult = consolidateActiveSessionUseCase?.invoke(activeSession)
             ?: Result.Success(false)
 

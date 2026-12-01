@@ -95,7 +95,7 @@ class StudentDetailViewModel @Inject constructor(
             StudentDetailEvent.SaveBalance -> saveBalance()
             is StudentDetailEvent.RegisterPayment -> financeDelegate.registerPayment(student.professorId, student.id, event.amount, event.type, _state, viewModelScope)
             is StudentDetailEvent.StartClass -> financeDelegate.startClass(student.professorId, student.id, event.durationMinutes, _state, viewModelScope)
-            StudentDetailEvent.StopClass -> financeDelegate.stopClass(_state, viewModelScope)
+            is StudentDetailEvent.StopClass -> financeDelegate.stopClass(_state, viewModelScope, event.onSuccess)
             is StudentDetailEvent.SaveSchedule -> scheduleDelegate.saveSchedule(student.professorId, student.id, event.schedule, _state, viewModelScope)
             is StudentDetailEvent.DeleteSchedule -> scheduleDelegate.deleteSchedule(student.professorId, student.id, event.scheduleId, _state, viewModelScope)
             StudentDetailEvent.ClearFeedback -> _state.value = _state.value.copy(successMessage = null, errorMessage = null)

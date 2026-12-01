@@ -107,9 +107,8 @@ fun DashboardScreen(
         ActiveSessionConflictDialog(
             activeStudentName = state.activeSessionStudentName ?: "",
             onConfirmStopAndStart = {
-                viewModel.stopClass()
                 showActiveConflictDialog = false
-                showStartClassDialog = true
+                viewModel.stopClass { showStartClassDialog = true }
             },
             onDismiss = {
                 showActiveConflictDialog = false

@@ -495,6 +495,52 @@ class StudentToolsTest {
         coVerify(exactly = 0) { startActiveSessionUseCase(any()) }
     }
 
+    @Test
+    fun `executeStartClass aborts if active session changed from student A to student B before confirm`() = runTest {
+        val getActiveSession: com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase = mockk()
+        val sessionB = com.devsusana.hometutorpro.domain.entities.ActiveSession(
+            studentId = "stu-B",
+            studentName = "Carlos Ruiz",
+            startTimeMillis = System.currentTimeMillis(),
+            durationMinutes = 60L,
+            isOngoing = true,
+            tutorId = "prof-1",
+            isBilled = false
+        )
+        every { authRepository.currentUser } returns MutableStateFlow(User(uid = "prof-1", email = "test@example.com", displayName = "Professor"))
+        coEvery { getStudentByIdUseCase("prof-1", "stu-1") } returns flowOf(fullStudent)
+        coEvery { getActiveSession() } returns Result.Success(sessionB)
+
+        val toolsWithSession = StudentTools(
+            queryStudentsUseCase = queryStudentsUseCase,
+            registerPaymentUseCase = registerPaymentUseCase,
+            addToBalanceUseCase = addToBalanceUseCase,
+            saveStudentUseCase = saveStudentUseCase,
+            deleteStudentUseCase = deleteStudentUseCase,
+            getStudentByIdUseCase = getStudentByIdUseCase,
+            scheduleClassEndNotificationUseCase = scheduleClassEndNotificationUseCase,
+            authRepository = authRepository,
+            getSharedResourcesUseCase = getSharedResourcesUseCase,
+            agentContextRepository = agentContextRepository,
+            phoneticMatcher = com.devsusana.hometutorpro.domain.usecases.implementations.sue.SpanishPhoneticMatcher(),
+            startActiveSessionUseCase = startActiveSessionUseCase,
+            getActiveSessionUseCase = getActiveSession
+        )
+
+        val confirmedForStudentA = SuePendingAction.StartClass(
+            studentName = "María García",
+            studentId = "stu-1",
+            durationMinutes = 60,
+            activeConflictStudentName = "Pablo López",
+            activeConflictStudentId = "stu-A"
+        )
+
+        val result = toolsWithSession.executeStartClass(confirmedForStudentA)
+
+        assertTrue(result is SueOperationResult.Execute.Error)
+        coVerify(exactly = 0) { startActiveSessionUseCase(any()) }
+    }
+
     // ──────────────────────────────────────────────────────────────────────────
     // prepareCreateStudent & executeCreateStudent
     // ──────────────────────────────────────────────────────────────────────────

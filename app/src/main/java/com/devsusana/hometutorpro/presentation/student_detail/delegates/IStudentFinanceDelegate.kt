@@ -45,7 +45,8 @@ interface IStudentFinanceDelegate {
      */
     fun stopClass(
         state: MutableStateFlow<StudentDetailState>,
-        scope: CoroutineScope
+        scope: CoroutineScope,
+        onSuccess: () -> Unit = {}
     )
 
     /**

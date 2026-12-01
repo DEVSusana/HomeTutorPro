@@ -215,7 +215,7 @@ class DashboardViewModel @Inject constructor(
     /**
      * Stops the ongoing class session, applying the 15-minute billing threshold.
      */
-    fun stopClass() {
+    fun stopClass(onSuccess: () -> Unit = {}) {
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true) }
             val result = ClassSessionHelper.stopClassSession(
@@ -234,6 +234,7 @@ class DashboardViewModel @Inject constructor(
                     errorMessage = if (!result.isSuccess) result.message else null
                 )
             }
+            if (result.isSuccess) onSuccess()
         }
     }
 

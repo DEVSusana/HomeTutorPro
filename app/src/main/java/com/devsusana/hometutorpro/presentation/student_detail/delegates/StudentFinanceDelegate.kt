@@ -174,11 +174,20 @@ class StudentFinanceDelegate @Inject constructor(
     /** @inheritDoc */
     override fun stopClass(
         state: MutableStateFlow<StudentDetailState>,
-        scope: CoroutineScope
+        scope: CoroutineScope,
+        onSuccess: () -> Unit
     ) {
         scope.launch {
             state.value = state.value.copy(isLoading = true)
-            val activeSession = getActiveSessionUseCase?.invoke()?.getOrNull()
+            val activeSessionResult = getActiveSessionUseCase?.invoke()
+            if (activeSessionResult is Result.Error) {
+                state.value = state.value.copy(
+                    isLoading = false,
+                    errorMessage = application.getString(R.string.student_detail_error_unexpected)
+                )
+                return@launch
+            }
+            val activeSession = (activeSessionResult as? Result.Success)?.data
             val consolidationResult = consolidateActiveSessionUseCase?.invoke(activeSession)
                 ?: Result.Success(false)
 
@@ -213,6 +222,7 @@ class StudentFinanceDelegate @Inject constructor(
                 isLoading = false,
                 successMessage = application.getString(messageRes)
             )
+            onSuccess()
         }
     }
 

@@ -60,7 +60,8 @@ internal object StudentActionPreparer {
                     studentName = match.name,
                     studentId = match.studentId,
                     durationMinutes = durationMinutes,
-                    activeConflictStudentName = activeSession.studentName
+                    activeConflictStudentName = activeSession.studentName,
+                    activeConflictStudentId = activeSession.studentId
                 )
             else ->
                 SuePendingAction.StartClass(match.name, match.studentId, durationMinutes)
