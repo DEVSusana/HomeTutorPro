@@ -54,7 +54,7 @@ jobs:
           echo "$GOOGLE_SERVICES_BASE64" | base64 --decode > app/google-services.json
 
       - name: Compute Version Code
-        run: echo "VERSION_CODE=$((116 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+        run: echo "VERSION_CODE=$((116 + GITHUB_RUN_NUMBER * 10 + GITHUB_RUN_ATTEMPT))" >> "$GITHUB_ENV"
 
       - name: Build Signed Release Bundle (.aab)
         env:
