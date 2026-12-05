@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -35,9 +36,32 @@ fun ScheduleQuickActions(
     studentName: String,
     onStartClass: ((String, String) -> Unit)?,
     onAddExtraClass: ((String) -> Unit)?,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isClassActive: Boolean = false,
+    onStopClass: (() -> Unit)? = null
 ) {
-    if (onStartClass != null) {
+    if (isClassActive && onStopClass != null) {
+        Button(
+            onClick = {
+                onStopClass()
+                onDismiss()
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Stop,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(stringResource(R.string.student_detail_stop_class))
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        HorizontalDivider()
+        Spacer(modifier = Modifier.height(8.dp))
+    } else if (onStartClass != null) {
         Button(
             onClick = {
                 onStartClass(studentId, studentName)

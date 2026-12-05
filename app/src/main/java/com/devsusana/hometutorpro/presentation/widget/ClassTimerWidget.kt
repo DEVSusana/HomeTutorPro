@@ -117,6 +117,7 @@ class ClassTimerWidget : AppWidgetProvider() {
                             nextStudentId = nextClass?.student?.id,
                             nextStartTime = nextClass?.startTime,
                             nextDate = nextClass?.date?.toString(),
+                            isNextClassToday = nextClass?.date == LocalDate.now(),
                             doorCode = null,
                             studentAddress = null,
                             completedToday = daySummary?.completedClassesToday ?: 0,
@@ -139,7 +140,7 @@ class ClassTimerWidget : AppWidgetProvider() {
 
                     // Idle state: fetch upcoming class and door code using R.layout.widget_class_timer
                     val currentUser = getCurrentUserUseCase().value
-                        ?: kotlinx.coroutines.withTimeoutOrNull(1000L) { getCurrentUserUseCase().filterNotNull().firstOrNull() }
+                        ?: kotlinx.coroutines.withTimeoutOrNull(3000L) { getCurrentUserUseCase().filterNotNull().firstOrNull() }
                     val nextClass = if (currentUser != null) getNextClassUseCase() else null
                     val daySummary = if (currentUser != null) getTodayClassesSummaryUseCase() else TodayClassesSummary()
                     val student = if (currentUser != null && nextClass != null) {
@@ -162,6 +163,7 @@ class ClassTimerWidget : AppWidgetProvider() {
                         nextStudentId = nextClass?.student?.id,
                         nextStartTime = nextClass?.startTime,
                         nextDate = nextClass?.date?.toString(),
+                        isNextClassToday = nextClass?.date == LocalDate.now(),
                         doorCode = doorCode,
                         studentAddress = studentAddress,
                         completedToday = daySummary.completedClassesToday,
@@ -259,6 +261,7 @@ class ClassTimerWidget : AppWidgetProvider() {
         const val EXTRA_STUDENT_NAME = "com.devsusana.hometutorpro.EXTRA_STUDENT_NAME"
         const val EXTRA_DURATION_MINUTES = "com.devsusana.hometutorpro.EXTRA_DURATION_MINUTES"
         const val EXTRA_TUTOR_ID = "com.devsusana.hometutorpro.EXTRA_TUTOR_ID"
+        const val EXTRA_SCHEDULED_DATE = "com.devsusana.hometutorpro.EXTRA_SCHEDULED_DATE"
 
         internal const val RQ_MAIN = 200
         internal const val RQ_START = 201
@@ -288,11 +291,8 @@ class ClassTimerWidget : AppWidgetProvider() {
         }
 
         fun parseTimeSafely(timeStr: String): LocalTime? = WidgetTimeFormatter.parseTimeSafely(timeStr)
-
         fun formatLocalTime(context: Context, time: LocalTime): String = WidgetTimeFormatter.formatLocalTime(context, time)
-
         fun formatTimeDisplay(context: Context, rawTime: String): String = WidgetTimeFormatter.formatTimeDisplay(context, rawTime)
-
         fun formatScheduleDate(context: Context, date: LocalDate): String = WidgetTimeFormatter.formatScheduleDate(context, date)
     }
 }

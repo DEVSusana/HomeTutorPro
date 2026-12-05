@@ -113,6 +113,13 @@
     <string name="student_detail_collect_cash">Cobrar (Efectivo)</string>
     <string name="student_detail_collect_bizum">Cobrar (Bizum)</string>
     <string name="student_detail_start_class">Iniciar Clase</string>
+    <string name="student_detail_stop_class">Detener Clase</string>
+    <string name="student_detail_success_class_started_deferred">¡Clase iniciada! El cobro se consolidará tras 15 min.</string>
+    <string name="student_detail_success_class_stopped_unbilled">Clase detenida antes de 15 min (sin cobro ni suma al contador)</string>
+    <string name="student_detail_success_class_stopped_billed">Clase finalizada y registrada</string>
+    <string name="active_session_conflict_title">Clase ya en curso</string>
+    <string name="active_session_conflict_message">Ya tienes una clase activa con %s. ¿Quieres detenerla antes de iniciar la nueva?</string>
+    <string name="active_session_conflict_confirm">Detener e iniciar</string>
     <string name="student_detail_continue">Continuar</string>
     <string name="student_detail_create_student">Crear Estudiante</string>
     <string name="student_detail_save_changes">Guardar Cambios</string>

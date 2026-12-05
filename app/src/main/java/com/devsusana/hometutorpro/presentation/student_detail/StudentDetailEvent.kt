@@ -20,6 +20,7 @@ sealed interface StudentDetailEvent {
     
     data class RegisterPayment(val amount: Double, val type: PaymentType) : StudentDetailEvent
     data class StartClass(val durationMinutes: Int) : StudentDetailEvent
+    data class StopClass(val onSuccess: () -> Unit = {}) : StudentDetailEvent
     
     data class SaveSchedule(val schedule: Schedule) : StudentDetailEvent
     data class DeleteSchedule(val scheduleId: String) : StudentDetailEvent
