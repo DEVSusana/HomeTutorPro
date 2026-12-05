@@ -53,13 +53,15 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > app/keystore/release.jks
           echo "$GOOGLE_SERVICES_BASE64" | base64 --decode > app/google-services.json
 
+      - name: Compute Version Code
+        run: echo "VERSION_CODE=$((116 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
       - name: Build Signed Release Bundle (.aab)
         env:
           RELEASE_STORE_FILE: keystore/release.jks
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-          VERSION_CODE: ${{ 116 + github.run_number }}
           VERSION_NAME: ${{ github.event.inputs.version_name }}
         run: ./gradlew :app:bundleRelease --stacktrace --no-daemon --parallel --max-workers=2
 
