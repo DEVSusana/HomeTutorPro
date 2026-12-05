@@ -19,8 +19,13 @@ android {
         applicationId = "com.devsusana.hometutorpro"
         minSdk = 26
         targetSdk = 36
-        versionCode = 116
-        versionName = "1.1.5"
+        val ciVersionCode = System.getenv("VERSION_CODE")?.takeIf { it.isNotBlank() }?.toIntOrNull()
+            ?: (project.findProperty("versionCode") as? String)?.takeIf { it.isNotBlank() }?.toIntOrNull()
+        val ciVersionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() }
+            ?: (project.findProperty("versionName") as? String)?.takeIf { it.isNotBlank() }
+
+        versionCode = ciVersionCode ?: 116
+        versionName = ciVersionName ?: "1.1.5"
 
         testInstrumentationRunner = "com.devsusana.hometutorpro.CustomTestRunner"
 
