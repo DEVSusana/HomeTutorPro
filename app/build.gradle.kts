@@ -24,7 +24,7 @@ android {
         val ciVersionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() }
             ?: (project.findProperty("versionName") as? String)?.takeIf { it.isNotBlank() }
 
-        versionCode = ciVersionCode ?: 116
+        versionCode = ciVersionCode ?: 117
         versionName = ciVersionName ?: "1.1.5"
 
         testInstrumentationRunner = "com.devsusana.hometutorpro.CustomTestRunner"
