@@ -25,7 +25,7 @@ android {
             ?: (project.findProperty("versionName") as? String)?.takeIf { it.isNotBlank() }
 
         versionCode = ciVersionCode ?: 116
-        versionName = ciVersionName ?: "1.1.5"
+        versionName = ciVersionName ?: "1.1.6"
 
         testInstrumentationRunner = "com.devsusana.hometutorpro.CustomTestRunner"
 
