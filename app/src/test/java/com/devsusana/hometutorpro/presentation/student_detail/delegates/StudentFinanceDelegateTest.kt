@@ -384,6 +384,70 @@ class StudentFinanceDelegateTest {
         verify(exactly = 1) { scheduleNotification("Test Student", 60L) }
     }
 
+    @Test
+    fun `startClass aborts and syncs state when another active session already exists`() = testScope.runTest {
+        val getActiveSession: com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase = mockk()
+        val startActiveSession: com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase = mockk(relaxed = true)
+        val existingSession = com.devsusana.hometutorpro.domain.entities.ActiveSession(
+            studentId = "2",
+            studentName = "Other Student",
+            startTimeMillis = 1000L,
+            durationMinutes = 60L,
+            isOngoing = true,
+            tutorId = "prof1",
+            isBilled = false
+        )
+        coEvery { getActiveSession() } returns Result.Success(existingSession)
+
+        val customDelegate = StudentFinanceDelegate(
+            registerPaymentUseCase,
+            addToBalanceUseCase,
+            updateBalanceUseCase,
+            saveStudentUseCase,
+            application,
+            startActiveSessionUseCase = startActiveSession,
+            getActiveSessionUseCase = getActiveSession
+        )
+        val state = MutableStateFlow(
+            StudentDetailState(student = testStudent, showStartClassDialog = true)
+        )
+
+        customDelegate.startClass("prof1", "1", 60, state, this)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        coVerify(exactly = 0) { startActiveSession(any()) }
+        assertEquals("2", state.value.activeSessionStudentId)
+        assertEquals("Other Student", state.value.activeSessionStudentName)
+        assertFalse(state.value.showStartClassDialog)
+        assertFalse(state.value.isLoading)
+        assertNotNull(state.value.errorMessage)
+    }
+
+    @Test
+    fun `startClass aborts with error when getActiveSession fails`() = testScope.runTest {
+        val getActiveSession: com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase = mockk()
+        val startActiveSession: com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase = mockk(relaxed = true)
+        coEvery { getActiveSession() } returns Result.Error(DomainError.Unknown)
+
+        val customDelegate = StudentFinanceDelegate(
+            registerPaymentUseCase,
+            addToBalanceUseCase,
+            updateBalanceUseCase,
+            saveStudentUseCase,
+            application,
+            startActiveSessionUseCase = startActiveSession,
+            getActiveSessionUseCase = getActiveSession
+        )
+        val state = MutableStateFlow(StudentDetailState(student = testStudent))
+
+        customDelegate.startClass("prof1", "1", 60, state, this)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        coVerify(exactly = 0) { startActiveSession(any()) }
+        assertFalse(state.value.isLoading)
+        assertNotNull(state.value.errorMessage)
+    }
+
     // ============================================================================
     // updateBalance Tests
     // ============================================================================

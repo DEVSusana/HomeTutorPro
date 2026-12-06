@@ -197,13 +197,14 @@ class WeeklyScheduleViewModel @Inject constructor(
                 durationMinutes = durationMinutes,
                 startActiveSessionUseCase = startActiveSessionUseCase,
                 scheduleClassEndNotificationUseCase = scheduleClassEndNotificationUseCase,
-                application = application
+                application = application,
+                getActiveSessionUseCase = getActiveSessionUseCase
             )
             if (result.isSuccess) dismissDialog()
             _state.update {
                 it.copy(
-                    activeSessionStudentId = if (result.isSuccess) result.activeSessionStudentId else it.activeSessionStudentId,
-                    activeSessionStudentName = if (result.isSuccess) result.activeSessionStudentName else it.activeSessionStudentName,
+                    activeSessionStudentId = result.activeSessionStudentId ?: it.activeSessionStudentId,
+                    activeSessionStudentName = result.activeSessionStudentName ?: it.activeSessionStudentName,
                     isLoading = false,
                     successMessage = if (result.isSuccess) result.message else null,
                     errorMessage = if (!result.isSuccess) result.message else null

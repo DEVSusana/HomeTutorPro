@@ -131,6 +131,29 @@ class StudentFinanceDelegate @Inject constructor(
             val currentStudent = state.value.student ?: return@launch
             state.value = state.value.copy(isLoading = true)
 
+            val activeSessionResult = getActiveSessionUseCase?.invoke()
+            if (activeSessionResult is Result.Error) {
+                state.value = state.value.copy(
+                    isLoading = false,
+                    errorMessage = application.getString(R.string.student_detail_error_unexpected)
+                )
+                return@launch
+            }
+            val ongoingSession = (activeSessionResult as? Result.Success)?.data?.takeIf { it.isOngoing }
+            if (ongoingSession != null) {
+                state.value = state.value.copy(
+                    activeSessionStudentId = ongoingSession.studentId,
+                    activeSessionStudentName = ongoingSession.studentName,
+                    isLoading = false,
+                    showStartClassDialog = false,
+                    errorMessage = application.getString(
+                        R.string.active_session_conflict_message,
+                        ongoingSession.studentName
+                    )
+                )
+                return@launch
+            }
+
             // Defer billing and lastClassDate updates until 15 min have elapsed
             // (handled by ClassEndReceiver or stopClass consolidation).
             val sessionResult = startActiveSessionUseCase?.invoke(

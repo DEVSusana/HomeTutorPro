@@ -30,6 +30,8 @@ object ClassSessionHelper {
     /**
      * Starts an active class session for [student] with deferred billing (`isBilled = false`),
      * updates the home screen widget, and schedules the end-of-class notification.
+     * Re-checks any persisted ongoing session first so a stale start dialog never overwrites
+     * a class started from another surface (e.g., widget).
      *
      * @param tutorId UID of the authenticated tutor.
      * @param student Target student for the class session.
@@ -37,6 +39,7 @@ object ClassSessionHelper {
      * @param startActiveSessionUseCase Optional use case to persist the active session.
      * @param scheduleClassEndNotificationUseCase Use case to schedule the end-of-class alarm.
      * @param application Application context for widget refresh and localized messages.
+     * @param getActiveSessionUseCase Optional use case to re-verify no session is already ongoing.
      * @return [SessionActionResult] describing whether the session started and updated UI state.
      */
     suspend fun startClassSession(
@@ -45,8 +48,33 @@ object ClassSessionHelper {
         durationMinutes: Int,
         startActiveSessionUseCase: IStartActiveSessionUseCase?,
         scheduleClassEndNotificationUseCase: IScheduleClassEndNotificationUseCase,
-        application: Application
+        application: Application,
+        getActiveSessionUseCase: IGetActiveSessionUseCase? = null
     ): SessionActionResult {
+        if (getActiveSessionUseCase != null) {
+            val activeSessionResult = getActiveSessionUseCase.invoke()
+            if (activeSessionResult is Result.Error<*>) {
+                return SessionActionResult(
+                    isSuccess = false,
+                    activeSessionStudentId = null,
+                    activeSessionStudentName = null,
+                    message = application.getString(R.string.student_detail_error_unexpected)
+                )
+            }
+            val ongoingSession = (activeSessionResult as? Result.Success)?.data?.takeIf { it.isOngoing }
+            if (ongoingSession != null) {
+                return SessionActionResult(
+                    isSuccess = false,
+                    activeSessionStudentId = ongoingSession.studentId,
+                    activeSessionStudentName = ongoingSession.studentName,
+                    message = application.getString(
+                        R.string.active_session_conflict_message,
+                        ongoingSession.studentName
+                    )
+                )
+            }
+        }
+
         val sessionResult = startActiveSessionUseCase?.invoke(
             ActiveSession(
                 studentId = student.id,
