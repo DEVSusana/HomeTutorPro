@@ -5,81 +5,80 @@ import com.devsusana.hometutorpro.domain.repository.SpeechService
 import com.devsusana.hometutorpro.domain.usecases.ISueAgent
 import com.devsusana.hometutorpro.presentation.sue.SueSuggestionProvider
 import com.devsusana.hometutorpro.presentation.sue.SueUiState
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
 
 /**
- * Handles FAB tap state transitions for SUE's overlay and voice recognition lifecycle.
+ * Handles FAB tap and dismiss state transitions for SUE's overlay and voice recognition lifecycle.
  */
 internal object SueOverlayHelper {
 
     fun onFabClick(
-        uiState: MutableStateFlow<SueUiState>,
+        currentState: SueUiState,
         speechService: SpeechService,
         sueAgent: ISueAgent,
-        conversationHistory: MutableList<Pair<String, String>>,
+        resetConversationHistory: () -> Unit,
         cancelIdleReleaseTimer: () -> Unit,
         preloadModel: () -> Unit,
         startListeningTimeout: () -> Unit,
         cancelListeningTimeout: () -> Unit
-    ) {
+    ): SueUiState {
         cancelIdleReleaseTimer()
-        when (uiState.value.speechState) {
+        return when (currentState.speechState) {
             SpeechState.IDLE, SpeechState.ERROR -> {
-                if (!uiState.value.isOverlayVisible) {
+                if (!currentState.isOverlayVisible) {
                     sueAgent.resetConversationContext()
-                    conversationHistory.clear()
+                    resetConversationHistory()
                 }
-                if (!uiState.value.isModelLoaded && !uiState.value.isModelLoading) {
+                if (!currentState.isModelLoaded && !currentState.isModelLoading) {
                     preloadModel()
                 }
                 speechService.initializeTts()
                 val suggestions = SueSuggestionProvider.getSuggestionsForTime()
-                uiState.update {
-                    it.copy(
-                        isOverlayVisible = true,
-                        errorMessage = null,
-                        partialTranscription = "",
-                        finalTranscription = "",
-                        agentResponse = "",
-                        contextualSuggestions = suggestions
-                    )
-                }
+                val updatedState = currentState.copy(
+                    isOverlayVisible = true,
+                    errorMessage = null,
+                    partialTranscription = "",
+                    finalTranscription = "",
+                    agentResponse = "",
+                    contextualSuggestions = suggestions
+                )
                 speechService.startListening()
                 startListeningTimeout()
+                updatedState
             }
             SpeechState.LISTENING -> {
                 cancelListeningTimeout()
                 speechService.stopListening()
+                currentState
             }
-            SpeechState.SPEAKING -> speechService.stopSpeaking()
-            else -> uiState.update { it.copy(isOverlayVisible = true) }
+            SpeechState.SPEAKING -> {
+                speechService.stopSpeaking()
+                currentState
+            }
+            else -> currentState.copy(isOverlayVisible = true)
         }
     }
 
     fun onDismiss(
-        uiState: MutableStateFlow<SueUiState>,
+        currentState: SueUiState,
         speechService: SpeechService,
         sueAgent: ISueAgent,
-        conversationHistory: MutableList<Pair<String, String>>,
+        resetConversationHistory: () -> Unit,
         cancelProcessing: () -> Unit,
         cancelListeningTimeout: () -> Unit,
         startIdleReleaseTimer: () -> Unit
-    ) {
+    ): SueUiState {
         cancelProcessing()
         sueAgent.resetConversationContext()
-        conversationHistory.clear()
+        resetConversationHistory()
         cancelListeningTimeout()
         speechService.stopListening()
         speechService.stopSpeaking()
-        uiState.update {
-            it.copy(
-                isOverlayVisible = false,
-                errorMessage = null,
-                pendingActions = emptyList(),
-                speechState = SpeechState.IDLE
-            )
-        }
         startIdleReleaseTimer()
+        return currentState.copy(
+            isOverlayVisible = false,
+            errorMessage = null,
+            pendingActions = emptyList(),
+            speechState = SpeechState.IDLE
+        )
     }
 }

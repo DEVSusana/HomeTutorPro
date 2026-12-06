@@ -134,16 +134,18 @@ class SueViewModel @Inject constructor(
      * Handles FAB tap: starts/stops listening, stops speaking, or reveals overlay.
      */
     fun onFabClick() {
-        SueOverlayHelper.onFabClick(
-            uiState = _uiState,
-            speechService = speechService,
-            sueAgent = sueAgent,
-            conversationHistory = conversationHistory,
-            cancelIdleReleaseTimer = ::cancelIdleReleaseTimer,
-            preloadModel = { preloadModel() },
-            startListeningTimeout = ::startListeningTimeout,
-            cancelListeningTimeout = ::cancelListeningTimeout
-        )
+        _uiState.update { currentState ->
+            SueOverlayHelper.onFabClick(
+                currentState = currentState,
+                speechService = speechService,
+                sueAgent = sueAgent,
+                resetConversationHistory = { conversationHistory.clear() },
+                cancelIdleReleaseTimer = ::cancelIdleReleaseTimer,
+                preloadModel = { preloadModel() },
+                startListeningTimeout = ::startListeningTimeout,
+                cancelListeningTimeout = ::cancelListeningTimeout
+            )
+        }
     }
 
     fun onSuggestionClick(suggestion: String) {
@@ -156,15 +158,17 @@ class SueViewModel @Inject constructor(
 
     /** Dismisses the overlay and stops any active operations. */
     fun onDismiss() {
-        SueOverlayHelper.onDismiss(
-            uiState = _uiState,
-            speechService = speechService,
-            sueAgent = sueAgent,
-            conversationHistory = conversationHistory,
-            cancelProcessing = { activeProcessingJob?.cancel(); activeProcessingJob = null },
-            cancelListeningTimeout = ::cancelListeningTimeout,
-            startIdleReleaseTimer = { startIdleReleaseTimer(DISMISS_RELEASE_TIMEOUT_MS) }
-        )
+        _uiState.update { currentState ->
+            SueOverlayHelper.onDismiss(
+                currentState = currentState,
+                speechService = speechService,
+                sueAgent = sueAgent,
+                resetConversationHistory = { conversationHistory.clear() },
+                cancelProcessing = { activeProcessingJob?.cancel(); activeProcessingJob = null },
+                cancelListeningTimeout = ::cancelListeningTimeout,
+                startIdleReleaseTimer = { startIdleReleaseTimer(DISMISS_RELEASE_TIMEOUT_MS) }
+            )
+        }
     }
 
     /**
