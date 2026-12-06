@@ -33,6 +33,7 @@ def classify_component(file_path: str, code: str = "") -> str:
     if (
         "domain/usecases/implementations/sue/" in norm_path
         or "SueAgentImpl.kt" in norm_path
+        or ("domain/usecases/" in norm_path and norm_path.endswith("Tools.kt"))
         or ("domain/usecases/" in norm_path and re.search(r"\binternal\s+(?:class|object)\b", code))
     ):
         return COMPONENT_INTERNAL_DELEGATE
