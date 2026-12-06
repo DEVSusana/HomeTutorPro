@@ -22,7 +22,7 @@ import time
 from google import genai
 
 API_KEY = os.environ.get("GEMINI_API_KEY", "")
-MODEL_ID = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+MODEL_ID = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 
 def get_client():

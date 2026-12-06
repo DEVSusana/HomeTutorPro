@@ -11,9 +11,4 @@ interface IExecuteSuePendingActionUseCase {
      * Executes the given confirmed [action].
      */
     suspend operator fun invoke(action: SuePendingAction): SueOperationResult.Execute
-
-    /**
-     * Retrieves available free slots for a conflict resolution scenario.
-     */
-    suspend fun getConflictFreeSlots(dayOfWeek: Int?): SueOperationResult
 }

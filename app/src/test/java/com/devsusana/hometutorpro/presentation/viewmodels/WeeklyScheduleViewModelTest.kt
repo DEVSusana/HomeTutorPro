@@ -156,7 +156,8 @@ class WeeklyScheduleViewModelTest {
         val scheduleNotification: com.devsusana.hometutorpro.domain.usecases.IScheduleClassEndNotificationUseCase = mockk(relaxed = true) {
             every { this@mockk.invoke(any(), any()) } returns true
         }
-        val startActiveSession: com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase = mockk(relaxed = true)
+        val startActiveSession: com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase = mockk()
+        coEvery { startActiveSession(any()) } returns com.devsusana.hometutorpro.domain.core.Result.Success(Unit)
 
         viewModel = WeeklyScheduleViewModel(
             getCurrentUserUseCase,

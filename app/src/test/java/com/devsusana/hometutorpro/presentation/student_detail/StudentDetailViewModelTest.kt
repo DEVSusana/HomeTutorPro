@@ -202,17 +202,18 @@ class StudentDetailViewModelTest {
     }
 
     @Test
-    fun `startClass should calculate price correctly for 60 minutes`() = runTest {
+    fun `startClass should defer billing and set activeSessionStudentId for 60 minutes`() = runTest {
         // Given
         val userId = "user123"
         val student = Student(id = "student1", name = "Student 1", professorId = userId, pricePerHour = 20.0, pendingBalance = 0.0)
         val user = User(uid = userId, email = "test@test.com", displayName = "Test User")
+        val startActiveSession: com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase = mockk()
+        coEvery { startActiveSession(any()) } returns Result.Success(Unit)
 
         every { savedStateHandle.get<String>("studentId") } returns "student1"
         every { getCurrentUserUseCase() } returns MutableStateFlow<User?>(user)
         every { getStudentByIdUseCase(userId, "student1") } returns flowOf(student)
         every { getSharedResourcesUseCase(userId, "student1") } returns flowOf(emptyList())
-        coEvery { addToBalanceUseCase(userId, "student1", 20.0) } returns Result.Success(Unit)
 
         viewModel = StudentDetailViewModel(
             savedStateHandle,
@@ -222,7 +223,14 @@ class StudentDetailViewModelTest {
             getCurrentUserUseCase,
             validateStudentUseCase,
             saveScheduleUseCase,
-            StudentFinanceDelegate(registerPaymentUseCase, addToBalanceUseCase, updateBalanceUseCase, saveStudentUseCase, application),
+            StudentFinanceDelegate(
+                registerPaymentUseCase,
+                addToBalanceUseCase,
+                updateBalanceUseCase,
+                saveStudentUseCase,
+                application,
+                startActiveSessionUseCase = startActiveSession
+            ),
             StudentScheduleDelegate(getSchedulesUseCase, saveScheduleUseCase, deleteScheduleUseCase, toggleScheduleCompletionUseCase, saveBulkSchedulesUseCase, saveScheduleExceptionUseCase, getAllSchedulesUseCase, checkScheduleConflictUseCase, application),
             StudentResourceDelegate(getSharedResourcesUseCase, saveSharedResourceUseCase, deleteSharedResourceUseCase, application),
             application
@@ -233,25 +241,26 @@ class StudentDetailViewModelTest {
         viewModel.onEvent(StudentDetailEvent.StartClass(60))
         testDispatcher.scheduler.advanceUntilIdle()
 
-        // Then
-        // Should add 20.0 (1 hour) via atomic addToBalance
-        coVerify { addToBalanceUseCase(userId, "student1", 20.0) }
-        assertEquals(20.0, viewModel.state.value.student?.pendingBalance)
-        assertEquals(com.devsusana.hometutorpro.R.string.student_detail_success_class_started.toString(), viewModel.state.value.successMessage)
+        // Then: billing is deferred, active session is started with isBilled = false
+        coVerify(exactly = 0) { addToBalanceUseCase(any(), any(), any()) }
+        coVerify { startActiveSession(match { it.studentId == "student1" && it.durationMinutes == 60L && !it.isBilled }) }
+        assertEquals("student1", viewModel.state.value.activeSessionStudentId)
+        assertEquals(com.devsusana.hometutorpro.R.string.student_detail_success_class_started_deferred.toString(), viewModel.state.value.successMessage)
     }
 
     @Test
-    fun `startClass should calculate price correctly for 90 minutes`() = runTest {
+    fun `startClass should defer billing and set duration for 90 minutes`() = runTest {
         // Given
         val userId = "user123"
         val student = Student(id = "student1", name = "Student 1", professorId = userId, pricePerHour = 20.0, pendingBalance = 0.0)
         val user = User(uid = userId, email = "test@test.com", displayName = "Test User")
+        val startActiveSession: com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase = mockk()
+        coEvery { startActiveSession(any()) } returns Result.Success(Unit)
 
         every { savedStateHandle.get<String>("studentId") } returns "student1"
         every { getCurrentUserUseCase() } returns MutableStateFlow<User?>(user)
         every { getStudentByIdUseCase(userId, "student1") } returns flowOf(student)
         every { getSharedResourcesUseCase(userId, "student1") } returns flowOf(emptyList())
-        coEvery { addToBalanceUseCase(userId, "student1", 30.0) } returns Result.Success(Unit)
 
         viewModel = StudentDetailViewModel(
             savedStateHandle,
@@ -261,7 +270,14 @@ class StudentDetailViewModelTest {
             getCurrentUserUseCase,
             validateStudentUseCase,
             saveScheduleUseCase,
-            StudentFinanceDelegate(registerPaymentUseCase, addToBalanceUseCase, updateBalanceUseCase, saveStudentUseCase, application),
+            StudentFinanceDelegate(
+                registerPaymentUseCase,
+                addToBalanceUseCase,
+                updateBalanceUseCase,
+                saveStudentUseCase,
+                application,
+                startActiveSessionUseCase = startActiveSession
+            ),
             StudentScheduleDelegate(getSchedulesUseCase, saveScheduleUseCase, deleteScheduleUseCase, toggleScheduleCompletionUseCase, saveBulkSchedulesUseCase, saveScheduleExceptionUseCase, getAllSchedulesUseCase, checkScheduleConflictUseCase, application),
             StudentResourceDelegate(getSharedResourcesUseCase, saveSharedResourceUseCase, deleteSharedResourceUseCase, application),
             application
@@ -273,10 +289,10 @@ class StudentDetailViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         // Then
-        // Should add 30.0 (1.5 hours * 20.0) via atomic addToBalance
-        coVerify { addToBalanceUseCase(userId, "student1", 30.0) }
-        assertEquals(30.0, viewModel.state.value.student?.pendingBalance)
-        assertEquals(com.devsusana.hometutorpro.R.string.student_detail_success_class_started.toString(), viewModel.state.value.successMessage)
+        coVerify(exactly = 0) { addToBalanceUseCase(any(), any(), any()) }
+        coVerify { startActiveSession(match { it.studentId == "student1" && it.durationMinutes == 90L && !it.isBilled }) }
+        assertEquals("student1", viewModel.state.value.activeSessionStudentId)
+        assertEquals(com.devsusana.hometutorpro.R.string.student_detail_success_class_started_deferred.toString(), viewModel.state.value.successMessage)
     }
 
     @Test

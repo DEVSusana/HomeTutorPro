@@ -158,17 +158,41 @@ fun FinanceTab(
             }
         }
 
-        // Quick Actions for starting class
+        // Quick Actions for starting or stopping class
         if (!isNewStudent) {
+            val isClassActive = state.activeSessionStudentId == student.id
             SectionCard(title = stringResource(R.string.student_detail_actions), icon = Icons.Default.Bolt) {
                 Button(
-                    onClick = onStartClassClick,
+                    onClick = {
+                        if (isClassActive) {
+                            onEvent(StudentDetailEvent.StopClass())
+                        } else {
+                            onStartClassClick()
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().testTag("start_class_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isClassActive) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                    )
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.cd_play_icon))
+                    Icon(
+                        imageVector = if (isClassActive) Icons.Default.Stop else Icons.Default.PlayArrow,
+                        contentDescription = stringResource(R.string.cd_play_icon)
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(id = R.string.student_detail_start_class))
+                    Text(
+                        stringResource(
+                            id = if (isClassActive) {
+                                R.string.student_detail_stop_class
+                            } else {
+                                R.string.student_detail_start_class
+                            }
+                        )
+                    )
                 }
                 
                 Spacer(modifier = Modifier.height(12.dp))

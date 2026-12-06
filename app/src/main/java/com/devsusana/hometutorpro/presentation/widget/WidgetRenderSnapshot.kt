@@ -10,6 +10,7 @@ data class WidgetRenderSnapshot(
     val nextStudentId: String?,
     val nextStartTime: String?,
     val nextDate: String?,
+    val isNextClassToday: Boolean = false,
     val doorCode: String?,
     val studentAddress: String? = null,
     val completedToday: Int,
