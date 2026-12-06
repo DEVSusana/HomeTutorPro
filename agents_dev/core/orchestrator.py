@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional
 
 from core.engine import AgenticEngine
-from core.system_tools import PROJECT_ROOT
+from core.system_tools import PROJECT_ROOT, set_workspace_root
 from providers.base import BaseLLMProvider
 
 
@@ -117,10 +117,12 @@ class FeatureOrchestrator:
         engine = AgenticEngine(provider=self.provider, max_iterations=self.max_iterations)
 
         prev_cwd = os.getcwd()
+        set_workspace_root(str(work_dir))
         try:
             os.chdir(work_dir)
             success = engine.run(goal=goal, spec_file=str(spec_path))
         finally:
+            set_workspace_root(None)
             os.chdir(prev_cwd)
 
         if not success:

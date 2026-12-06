@@ -1,0 +1,17 @@
+{
+  "name": "HomeTutorPro",
+  "persona": "Senior Android Staff Engineer",
+  "build_cmd": "./gradlew compileDebugKotlin",
+  "test_cmd": "./gradlew test",
+  "jit_rules": {
+    "domain/": [".agents/rules/domain.md", "BUSINESS_RULES.md"],
+    "usecase": [".agents/rules/domain.md", "BUSINESS_RULES.md"],
+    "data/": [".agents/rules/data.md"],
+    "room": [".agents/rules/data.md"],
+    "presentation/": [".agents/rules/presentation.md"],
+    "compose": [".agents/rules/presentation.md"],
+    "test/": [".agents/rules/testing.md"]
+  },
+  "default_rules": ["BUSINESS_RULES.md"],
+  "worktree_base_branch": "develop"
+}

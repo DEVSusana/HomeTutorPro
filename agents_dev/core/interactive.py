@@ -1,6 +1,6 @@
 import subprocess
 from typing import Optional, List, Dict, Any
-from core.system_tools import PROJECT_ROOT
+from core.system_tools import get_workspace_root
 
 
 def ask_human(question: str, options: Optional[List[str]] = None) -> str:
@@ -39,7 +39,7 @@ def show_diff_and_confirm(files: Optional[List[str]] = None) -> bool:
         cmd.extend(files)
 
     try:
-        subprocess.run(cmd, cwd=PROJECT_ROOT)
+        subprocess.run(cmd, cwd=get_workspace_root())
     except Exception as e:
         print(f"Error displaying git diff: {e}")
 
@@ -56,12 +56,12 @@ def show_diff_and_confirm(files: Optional[List[str]] = None) -> bool:
                 revert_cmd.extend(files)
             else:
                 revert_cmd.append(".")
-            subprocess.run(revert_cmd, cwd=PROJECT_ROOT)
+            subprocess.run(revert_cmd, cwd=get_workspace_root())
             print("⏪ Files reverted to original state.")
             return False
     except (EOFError, KeyboardInterrupt):
         print("\nCancelled by user. Reverting for safety...")
-        subprocess.run(["git", "checkout", "--", "."], cwd=PROJECT_ROOT)
+        subprocess.run(["git", "checkout", "--", "."], cwd=get_workspace_root())
         return False
 
 

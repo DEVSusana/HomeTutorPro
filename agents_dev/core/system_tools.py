@@ -1,17 +1,94 @@
 import os
+import re
 import fnmatch
 import subprocess
-from typing import Dict, Any, Optional, Tuple
+from typing import Dict, Any, List, Optional, Tuple
 
 # Project root (2 levels above agents_dev/core)
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+_WORKSPACE_ROOT: Optional[str] = None
+_ALLOWED_SCOPE_PATHS: Optional[List[str]] = None
+
+
+def set_workspace_root(path: Optional[str]) -> None:
+    """Overrides the active workspace root (e.g. for isolated git worktrees)."""
+    global _WORKSPACE_ROOT
+    _WORKSPACE_ROOT = os.path.abspath(path) if path else None
+
+
+def get_workspace_root() -> str:
+    """Returns the active workspace root, falling back to PROJECT_ROOT."""
+    return _WORKSPACE_ROOT or PROJECT_ROOT
+
+
+def set_allowed_scope(paths: Optional[List[str]]) -> None:
+    """Enforces write-time scope restrictions on patch_file and write_new_file."""
+    global _ALLOWED_SCOPE_PATHS
+    _ALLOWED_SCOPE_PATHS = list(paths) if paths else None
+
+
+def get_allowed_scope() -> Optional[List[str]]:
+    """Returns the active write-time allowed scope paths, if configured."""
+    return _ALLOWED_SCOPE_PATHS
+
+
+def extract_allowed_scope_paths(spec_content: Optional[str]) -> List[str]:
+    """
+    Extracts allowed path prefixes/files from '## 2. Alcance (Scope)' of a spec contract,
+    stopping before any 'PROHIBIDO' subsection.
+    """
+    if not spec_content:
+        return []
+
+    scope_match = re.search(
+        r"##\s*2\.\s*Alcance.*?(?=\n##\s*\d+\.|\Z)",
+        spec_content,
+        re.DOTALL | re.IGNORECASE,
+    )
+    if not scope_match:
+        return []
+
+    scope_block = scope_match.group(0)
+    allowed_block = re.split(r"PROHIBIDO", scope_block, maxsplit=1, flags=re.IGNORECASE)[0]
+    raw_paths = re.findall(r"`([^`]+)`", allowed_block)
+
+    cleaned: List[str] = []
+    for path in raw_paths:
+        p = path.strip()
+        if p and "..." not in p and "<" not in p:
+            cleaned.append(p.rstrip("*"))
+    return cleaned
+
+
+def is_path_in_scope(rel_path: str, allowed_paths: List[str]) -> bool:
+    """Returns True if rel_path matches any allowed path or prefix (or if no scope is set)."""
+    if not allowed_paths:
+        return True
+    normalized = os.path.normpath(rel_path).replace("\\", "/")
+    return any(normalized == allowed or normalized.startswith(allowed) for allowed in allowed_paths)
+
+
+def _check_write_scope(path: str) -> Optional[str]:
+    """Validates that a write target falls within the active spec scope."""
+    if not _ALLOWED_SCOPE_PATHS:
+        return None
+    root = get_workspace_root()
+    full_path = _resolve_path(path)
+    rel_path = os.path.relpath(full_path, root).replace("\\", "/")
+    if is_path_in_scope(rel_path, _ALLOWED_SCOPE_PATHS):
+        return None
+    allowed_str = ", ".join(_ALLOWED_SCOPE_PATHS)
+    return (
+        f"SCOPE VIOLATION: Refusing to modify '{rel_path}' because it is outside the spec's "
+        f"allowed scope ({allowed_str})."
+    )
 
 
 def _resolve_path(path: str) -> str:
-    """Safely resolves the path relative to the project root."""
+    """Safely resolves the path relative to the active workspace root."""
     if os.path.isabs(path):
         return path
-    return os.path.abspath(os.path.join(PROJECT_ROOT, path))
+    return os.path.abspath(os.path.join(get_workspace_root(), path))
 
 
 def read_file(path: str, start_line: Optional[int] = None, end_line: Optional[int] = None) -> str:
@@ -47,6 +124,10 @@ def patch_file(path: str, search: str, replace: str) -> str:
     Applies surgical precision patching (Search & Replace) to an existing file.
     Guarantees that the 'search' block exists exactly once.
     """
+    scope_error = _check_write_scope(path)
+    if scope_error:
+        return scope_error
+
     full_path = _resolve_path(path)
     if not os.path.exists(full_path):
         return f"ERROR: File not found at '{path}'."
@@ -83,6 +164,10 @@ def write_new_file(path: str, content: str) -> str:
     """
     Creates a new file with the specified content. Fails if the file already exists to prevent accidental overwrites.
     """
+    scope_error = _check_write_scope(path)
+    if scope_error:
+        return scope_error
+
     full_path = _resolve_path(path)
     if os.path.exists(full_path):
         return f"ERROR: File already exists at '{path}'. Use 'patch_file' to modify existing files."
@@ -101,11 +186,12 @@ def run_command(command: str) -> str:
     Runs a shell command in the project root directory (useful for Gradle, git, etc.).
     """
     try:
+        workspace_root = get_workspace_root()
         # If invoking gradlew, ensure executable path
         gradle_bin = "./gradlew" if os.name != "nt" else "gradlew.bat"
         if command.startswith("./gradlew") or command.startswith("gradlew"):
             parts = command.split()
-            parts[0] = os.path.join(PROJECT_ROOT, gradle_bin)
+            parts[0] = os.path.join(workspace_root, gradle_bin)
             exec_cmd = " ".join(parts)
         else:
             exec_cmd = command
@@ -116,7 +202,7 @@ def run_command(command: str) -> str:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
-            cwd=PROJECT_ROOT,
+            cwd=workspace_root,
             timeout=300
         )
 
@@ -141,9 +227,10 @@ def list_files(directory: str = ".", pattern: Optional[str] = None) -> str:
     # Standard exclusions to prevent context saturation
     ignored_dirs = {".git", ".gradle", "build", ".idea", ".venv_agente", "__pycache__"}
 
+    workspace_root = get_workspace_root()
     for root, dirs, files in os.walk(full_dir):
         dirs[:] = [d for d in dirs if d not in ignored_dirs]
-        rel_root = os.path.relpath(root, PROJECT_ROOT)
+        rel_root = os.path.relpath(root, workspace_root)
         for f in files:
             if pattern and not fnmatch.fnmatch(f, pattern):
                 continue

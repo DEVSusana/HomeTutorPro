@@ -1,9 +1,14 @@
+import os
 import re
 import subprocess
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
-from core.system_tools import PROJECT_ROOT
+from core.system_tools import (
+    extract_allowed_scope_paths,
+    get_workspace_root,
+    is_path_in_scope,
+)
 from providers.base import BaseLLMProvider
 
 MAX_DIFF_CHARS = 18000
@@ -28,15 +33,16 @@ class BlindReviewer:
     deterministic scope and verification-command checks.
     """
 
-    def __init__(self, provider: BaseLLMProvider):
+    def __init__(self, provider: BaseLLMProvider, repo_root: Optional[str] = None):
         self.provider = provider
+        self.repo_root = os.path.abspath(repo_root) if repo_root else get_workspace_root()
 
     def _get_changed_files(self) -> List[str]:
         """Returns modified, added, or untracked relative file paths from git status."""
         try:
             output = subprocess.check_output(
                 ["git", "status", "--porcelain"],
-                cwd=PROJECT_ROOT,
+                cwd=self.repo_root,
                 stderr=subprocess.DEVNULL,
                 text=True,
             )
@@ -53,7 +59,7 @@ class BlindReviewer:
         try:
             diff = subprocess.check_output(
                 ["git", "diff", "HEAD"],
-                cwd=PROJECT_ROOT,
+                cwd=self.repo_root,
                 stderr=subprocess.DEVNULL,
                 text=True,
             )
@@ -64,44 +70,14 @@ class BlindReviewer:
             return f"ERROR capturing git diff: {e}"
 
     def _extract_allowed_scope_paths(self, spec_content: Optional[str]) -> List[str]:
-        """
-        Extracts allowed path prefixes/files from the 'Modificar:' and 'Crear:' subsections
-        inside '## 2. Alcance (Scope)' of a spec contract.
-        """
-        if not spec_content:
-            return []
-
-        scope_match = re.search(
-            r"##\s*2\.\s*Alcance.*?(?=\n##\s*\d+\.|\Z)",
-            spec_content,
-            re.DOTALL | re.IGNORECASE,
-        )
-        if not scope_match:
-            return []
-
-        scope_block = scope_match.group(0)
-        # Stop before 'PROHIBIDO' so forbidden paths are never treated as allowed
-        allowed_block = re.split(r"PROHIBIDO", scope_block, maxsplit=1, flags=re.IGNORECASE)[0]
-        raw_paths = re.findall(r"`([^`]+)`", allowed_block)
-
-        cleaned = []
-        for path in raw_paths:
-            p = path.strip()
-            if p and "..." not in p and "<" not in p:
-                cleaned.append(p.rstrip("*"))
-        return cleaned
+        """Extracts allowed path prefixes/files from '## 2. Alcance (Scope)' of a spec contract."""
+        return extract_allowed_scope_paths(spec_content)
 
     def _check_scope_violations(self, changed_files: List[str], allowed_paths: List[str]) -> List[str]:
         """Returns changed files that fall outside the spec's allowed path prefixes."""
         if not allowed_paths:
             return []
-
-        violations = []
-        for changed in changed_files:
-            if any(changed == allowed or changed.startswith(allowed) for allowed in allowed_paths):
-                continue
-            violations.append(changed)
-        return violations
+        return [changed for changed in changed_files if not is_path_in_scope(changed, allowed_paths)]
 
     def _extract_verification_commands(self, spec_content: Optional[str]) -> List[str]:
         """Extracts shell commands from the '## 6. Comandos de verificación' code block."""
@@ -138,7 +114,7 @@ class BlindReviewer:
                 proc = subprocess.run(
                     cmd,
                     shell=True,
-                    cwd=PROJECT_ROOT,
+                    cwd=self.repo_root,
                     capture_output=True,
                     text=True,
                     timeout=300,
