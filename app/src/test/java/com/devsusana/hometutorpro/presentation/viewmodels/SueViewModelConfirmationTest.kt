@@ -124,6 +124,9 @@ class SueViewModelConfirmationTest {
             scheduleTools = scheduleTools,
             studentTools = studentTools
         )
+        val getConflictFreeSlotsUseCase = com.devsusana.hometutorpro.domain.usecases.implementations.GetConflictFreeSlotsUseCase(
+            scheduleTools = scheduleTools
+        )
 
         viewModel = SueViewModel(
             speechService = speechService,
@@ -140,7 +143,8 @@ class SueViewModelConfirmationTest {
             getSueModelStatusUseCase = getSueModelStatusUseCase,
             downloadSueModelUseCase = downloadSueModelUseCase,
             cancelSueModelDownloadUseCase = cancelSueModelDownloadUseCase,
-            checkSueCompatibilityUseCase = checkSueCompatibilityUseCase
+            checkSueCompatibilityUseCase = checkSueCompatibilityUseCase,
+            getConflictFreeSlotsUseCase = getConflictFreeSlotsUseCase
         )
     }
 

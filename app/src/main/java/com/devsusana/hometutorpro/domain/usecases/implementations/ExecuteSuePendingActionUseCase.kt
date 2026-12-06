@@ -21,6 +21,7 @@ class ExecuteSuePendingActionUseCase @Inject constructor(
             is SuePendingAction.RegisterPayment -> studentTools.executeRegisterPayment(action)
             is SuePendingAction.AddBalance -> studentTools.executeAddBalance(action)
             is SuePendingAction.StartClass -> studentTools.executeStartClass(action)
+            is SuePendingAction.StopClass -> studentTools.executeStopClass(action)
             is SuePendingAction.CreateStudent -> studentTools.executeCreateStudent(action)
             is SuePendingAction.DeleteStudent -> studentTools.executeDeleteStudent(action)
             is SuePendingAction.CreateSchedule -> scheduleTools.executeCreateSchedule(action)
@@ -32,9 +33,5 @@ class ExecuteSuePendingActionUseCase @Inject constructor(
             is SuePendingAction.UpdateStudentPhone -> studentTools.executeUpdatePhoneAction(action)
             is SuePendingAction.UpdateStudentCourse -> studentTools.executeUpdateCourseAction(action)
         }
-    }
-
-    override suspend fun getConflictFreeSlots(dayOfWeek: Int?): SueOperationResult {
-        return scheduleTools.getFreeSlots(dayOfWeek = dayOfWeek)
     }
 }

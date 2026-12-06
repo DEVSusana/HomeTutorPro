@@ -18,10 +18,14 @@ import com.devsusana.hometutorpro.domain.usecases.IGetStudentByIdUseCase
 import com.devsusana.hometutorpro.domain.usecases.IGenerateCalendarOccurrencesUseCase
 import com.devsusana.hometutorpro.domain.entities.ScheduleType
 import com.devsusana.hometutorpro.domain.entities.ActiveSession
+import com.devsusana.hometutorpro.domain.usecases.ICancelClassEndNotificationUseCase
 import com.devsusana.hometutorpro.domain.usecases.ICleanupDuplicatesUseCase
+import com.devsusana.hometutorpro.domain.usecases.IConsolidateActiveSessionUseCase
+import com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase
 import com.devsusana.hometutorpro.domain.usecases.IScheduleClassEndNotificationUseCase
 import com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase
 import com.devsusana.hometutorpro.domain.usecases.IStopActiveSessionUseCase
+import com.devsusana.hometutorpro.presentation.common.ClassSessionHelper
 import com.devsusana.hometutorpro.presentation.widget.ClassTimerWidget
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -57,7 +61,10 @@ class WeeklyScheduleViewModel @Inject constructor(
     private val scheduleClassEndNotificationUseCase: IScheduleClassEndNotificationUseCase,
     private val application: Application,
     private val startActiveSessionUseCase: IStartActiveSessionUseCase? = null,
-    private val stopActiveSessionUseCase: IStopActiveSessionUseCase? = null
+    private val stopActiveSessionUseCase: IStopActiveSessionUseCase? = null,
+    private val getActiveSessionUseCase: IGetActiveSessionUseCase? = null,
+    private val consolidateActiveSessionUseCase: IConsolidateActiveSessionUseCase? = null,
+    private val cancelClassEndNotificationUseCase: ICancelClassEndNotificationUseCase? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(WeeklyScheduleState())
@@ -104,10 +111,14 @@ class WeeklyScheduleViewModel @Inject constructor(
                     .mapValues { (_, items) -> items.sortedBy { it.startTime } }
                 
                 minDelayJob.join()
-                
+
+                val activeSession = ClassSessionHelper.getActiveSession(getActiveSessionUseCase)
+
                 _state.update { 
                     it.copy(
                         schedulesByDay = groupedByDay,
+                        activeSessionStudentId = activeSession?.studentId,
+                        activeSessionStudentName = activeSession?.studentName,
                         isLoading = false
                     )
                 }
@@ -133,39 +144,24 @@ class WeeklyScheduleViewModel @Inject constructor(
     }
 
     fun saveException(exception: ScheduleException) {
-        if (_state.value.isLoading) return // Prevent multiple clicks
-        
+        if (_state.value.isLoading) return
         viewModelScope.launch {
             val uid = getCurrentUserUseCase().value?.uid ?: return@launch
             val studentId = _state.value.selectedSchedule?.student?.id ?: return@launch
-            
             _state.update { it.copy(isLoading = true) }
             when (val result = saveScheduleExceptionUseCase(uid, studentId, exception)) {
                 is Result.Success -> {
                     dismissDialog()
-                    loadWeeklySchedule() 
-                    _state.update { 
-                        it.copy(
-                            successMessage = application.getString(R.string.weekly_schedule_success_exception_saved)
-                        ) 
-                    }
+                    loadWeeklySchedule()
+                    _state.update { it.copy(successMessage = application.getString(R.string.weekly_schedule_success_exception_saved)) }
                 }
                 is Result.Error -> {
                     val errorMsg = when (val error = result.error) {
                         is DomainError.ScheduleConflict -> application.getString(R.string.weekly_schedule_error_schedule_conflict)
-                        is DomainError.ConflictingStudent -> application.getString(
-                            R.string.weekly_schedule_error_conflicting_student_format,
-                            error.studentName,
-                            error.time
-                        )
+                        is DomainError.ConflictingStudent -> application.getString(R.string.weekly_schedule_error_conflicting_student_format, error.studentName, error.time)
                         else -> application.getString(R.string.weekly_schedule_error_exception_failed)
                     }
-                    _state.update { 
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = errorMsg
-                        ) 
-                    }
+                    _state.update { it.copy(isLoading = false, errorMessage = errorMsg) }
                 }
             }
         }
@@ -174,87 +170,86 @@ class WeeklyScheduleViewModel @Inject constructor(
     fun deleteException(exceptionId: String, studentId: String) {
         viewModelScope.launch {
             val uid = getCurrentUserUseCase().value?.uid ?: return@launch
-            
             _state.update { it.copy(isLoading = true) }
             when (deleteScheduleExceptionUseCase(uid, studentId, exceptionId)) {
                 is Result.Success -> {
-                    loadWeeklySchedule() 
-                    _state.update { 
-                        it.copy(
-                            successMessage = application.getString(R.string.weekly_schedule_success_exception_removed)
-                        ) 
-                    }
+                    loadWeeklySchedule()
+                    _state.update { it.copy(successMessage = application.getString(R.string.weekly_schedule_success_exception_removed)) }
                 }
-                is Result.Error -> {
-                    _state.update { 
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = application.getString(R.string.weekly_schedule_error_remove_exception_failed)
-                        ) 
-                    }
-                }
+                is Result.Error -> _state.update { it.copy(isLoading = false, errorMessage = application.getString(R.string.weekly_schedule_error_remove_exception_failed)) }
             }
         }
     }
 
+    /** Starts an active class session for [studentId] lasting [durationMinutes]. */
     fun startClass(studentId: String, durationMinutes: Int) {
         viewModelScope.launch {
             val uid = getCurrentUserUseCase().value?.uid ?: return@launch
-            
             _state.update { it.copy(isLoading = true) }
-            
-            getStudentByIdUseCase(uid, studentId).first().let { student ->
-                if (student == null) {
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = application.getString(R.string.student_detail_error_unexpected)
-                        )
-                    }
-                    return@launch
-                }
-                
-                val priceToAdd = (durationMinutes / 60.0) * student.pricePerHour
-                
-                when (addToBalanceUseCase(uid, studentId, priceToAdd)) {
-                    is Result.Success<*> -> {
-                        startActiveSessionUseCase?.invoke(
-                            ActiveSession(
-                                studentId = student.id,
-                                studentName = student.name,
-                                startTimeMillis = System.currentTimeMillis(),
-                                durationMinutes = durationMinutes.toLong(),
-                                isOngoing = true,
-                                tutorId = uid,
-                                isBilled = true
-                            )
-                        )
-                        ClassTimerWidget.updateWidget(application)
+            val student = getStudentByIdUseCase(uid, studentId).first()
+            if (student == null) {
+                _state.update { it.copy(isLoading = false, errorMessage = application.getString(R.string.student_detail_error_unexpected)) }
+                return@launch
+            }
+            val result = ClassSessionHelper.startClassSession(
+                tutorId = uid,
+                student = student,
+                durationMinutes = durationMinutes,
+                startActiveSessionUseCase = startActiveSessionUseCase,
+                scheduleClassEndNotificationUseCase = scheduleClassEndNotificationUseCase,
+                application = application,
+                getActiveSessionUseCase = getActiveSessionUseCase
+            )
+            if (result.isSuccess) dismissDialog()
+            _state.update {
+                it.copy(
+                    activeSessionStudentId = result.activeSessionStudentId ?: it.activeSessionStudentId,
+                    activeSessionStudentName = result.activeSessionStudentName ?: it.activeSessionStudentName,
+                    isLoading = false,
+                    successMessage = if (result.isSuccess) result.message else null,
+                    errorMessage = if (!result.isSuccess) result.message else null
+                )
+            }
+        }
+    }
 
-                        // Notification is best-effort; failure to schedule alarm must never cancel the ongoing session
-                        scheduleClassEndNotificationUseCase(
-                            student.name,
-                            durationMinutes.toLong()
-                        )
-                        
-                        dismissDialog()
-                        loadWeeklySchedule() 
-                        _state.update {
-                            it.copy(
-                                isLoading = false,
-                                successMessage = application.getString(R.string.student_detail_success_class_started, priceToAdd)
-                            )
-                        }
-                    }
-                    is Result.Error<*> -> {
-                        _state.update {
-                            it.copy(
-                                isLoading = false,
-                                errorMessage = application.getString(R.string.student_detail_error_update_balance_failed)
-                            )
-                        }
-                    }
-                }
+    /**
+     * Stops the ongoing class session, applying the 15-minute billing threshold.
+     */
+    fun stopClass(onSuccess: () -> Unit = {}) {
+        viewModelScope.launch {
+            _state.update { it.copy(isLoading = true) }
+            val result = ClassSessionHelper.stopClassSession(
+                getActiveSessionUseCase = getActiveSessionUseCase,
+                consolidateActiveSessionUseCase = consolidateActiveSessionUseCase,
+                stopActiveSessionUseCase = stopActiveSessionUseCase,
+                cancelClassEndNotificationUseCase = cancelClassEndNotificationUseCase,
+                application = application
+            )
+            _state.update {
+                it.copy(
+                    activeSessionStudentId = if (result.isSuccess) null else it.activeSessionStudentId,
+                    activeSessionStudentName = if (result.isSuccess) null else it.activeSessionStudentName,
+                    isLoading = false,
+                    successMessage = if (result.isSuccess) result.message else null,
+                    errorMessage = if (!result.isSuccess) result.message else null
+                )
+            }
+            if (result.isSuccess) onSuccess()
+        }
+    }
+
+    /**
+     * Refreshes the ongoing active session student ID from storage.
+     */
+    fun refreshActiveSession() {
+        viewModelScope.launch {
+            val activeSession = ClassSessionHelper.getActiveSession(getActiveSessionUseCase)
+            _state.update {
+                it.copy(
+                    activeSessionStudentId = activeSession?.studentId,
+                    activeSessionStudentName = activeSession?.studentName
+                )
             }
         }
     }
@@ -265,68 +260,39 @@ class WeeklyScheduleViewModel @Inject constructor(
     }
     
     fun openAddExtraClassDialog(studentId: String) {
-        _state.update { 
-            it.copy(
-                showExtraClassDialog = true,
-                selectedStudentIdForExtraClass = studentId,
-                showExceptionDialog = false // Close exception dialog
-            ) 
-        }
+        _state.update { it.copy(showExtraClassDialog = true, selectedStudentIdForExtraClass = studentId, showExceptionDialog = false) }
     }
 
     fun closeAddExtraClassDialog() {
-        _state.update { 
-            it.copy(
-                showExtraClassDialog = false,
-                selectedStudentIdForExtraClass = null
-            ) 
-        }
+        _state.update { it.copy(showExtraClassDialog = false, selectedStudentIdForExtraClass = null) }
     }
 
     fun saveExtraClass(date: Long, startTime: String, endTime: String, dayOfWeek: DayOfWeek) {
         viewModelScope.launch {
-             val uid = getCurrentUserUseCase().value?.uid ?: return@launch
-             val studentId = _state.value.selectedStudentIdForExtraClass ?: return@launch
-             
-             _state.update { it.copy(isLoading = true) }
-
-             // Calculate DayOfWeek from date to ensure visibility
-             val localDate = java.time.Instant.ofEpochMilli(date)
-                 .atZone(ZoneId.systemDefault())
-                 .toLocalDate()
-
-             val extraClass = com.devsusana.hometutorpro.domain.entities.ScheduleException(
-                 id = java.util.UUID.randomUUID().toString(),
-                 studentId = studentId,
-                 date = date,
-                 type = com.devsusana.hometutorpro.domain.entities.ExceptionType.EXTRA,
-                 originalScheduleId = ScheduleType.EXTRA_ID, // Marker for extra class
-                 newStartTime = startTime,
-                 newEndTime = endTime,
-                 newDayOfWeek = dayOfWeek, // Explicitly set day of week
-                 reason = "Extra Class"
-             )
-
-             when (val result = saveScheduleExceptionUseCase(uid, studentId, extraClass)) {
-                 is Result.Success -> {
-                     closeAddExtraClassDialog()
-                     loadWeeklySchedule()
-                     _state.update {
-                         it.copy(
-                             successMessage = application.getString(R.string.student_detail_success_extra_class_added)
-                         )
-                     }
-                 }
-                 is Result.Error -> {
-                     _state.update {
-                         it.copy(
-                             isLoading = false,
-                             errorMessage = application.getString(R.string.student_detail_error_save_failed)
-                         )
-                     }
-                 }
-             }
+            val uid = getCurrentUserUseCase().value?.uid ?: return@launch
+            val studentId = _state.value.selectedStudentIdForExtraClass ?: return@launch
+            _state.update { it.copy(isLoading = true) }
+            val extraClass = com.devsusana.hometutorpro.domain.entities.ScheduleException(
+                id = java.util.UUID.randomUUID().toString(),
+                studentId = studentId,
+                date = date,
+                type = com.devsusana.hometutorpro.domain.entities.ExceptionType.EXTRA,
+                originalScheduleId = ScheduleType.EXTRA_ID,
+                newStartTime = startTime,
+                newEndTime = endTime,
+                newDayOfWeek = dayOfWeek,
+                reason = "Extra Class"
+            )
+            when (saveScheduleExceptionUseCase(uid, studentId, extraClass)) {
+                is Result.Success -> {
+                    closeAddExtraClassDialog()
+                    loadWeeklySchedule()
+                    _state.update { it.copy(successMessage = application.getString(R.string.student_detail_success_extra_class_added)) }
+                }
+                is Result.Error -> {
+                    _state.update { it.copy(isLoading = false, errorMessage = application.getString(R.string.student_detail_error_save_failed)) }
+                }
+            }
         }
     }
-
 }

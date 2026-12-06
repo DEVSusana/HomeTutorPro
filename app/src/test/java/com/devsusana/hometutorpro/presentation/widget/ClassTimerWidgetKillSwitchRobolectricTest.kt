@@ -157,4 +157,23 @@ class ClassTimerWidgetKillSwitchRobolectricTest {
             currentTutorId = "tutor_1"
         )
     }
+
+    @Test
+    fun `setupWidgetUi with future date hides start button even when actions enabled`() {
+        every { configRepository.isWidgetActionsEnabled() } returns true
+        val futureClass = sampleNextClass.copy(date = java.time.LocalDate.now().plusDays(1))
+
+        val views = RemoteViews(context.packageName, R.layout.widget_class_timer)
+        widget.setupWidgetUi(
+            context = context,
+            views = views,
+            activeSession = null,
+            nextClass = futureClass,
+            currentTutorId = "tutor_1"
+        )
+
+        val applied = views.apply(context, android.widget.FrameLayout(context))
+        val startButton = applied.findViewById<android.view.View>(R.id.btn_start_class)
+        org.junit.Assert.assertEquals(android.view.View.GONE, startButton.visibility)
+    }
 }

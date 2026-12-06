@@ -45,7 +45,9 @@ fun ScheduleExceptionDialog(
     onSave: (ScheduleException) -> Unit,
     onDelete: ((String, String) -> Unit)? = null,
     onStartClass: ((String, String) -> Unit)? = null, // studentId, studentName
-    onAddExtraClass: ((String) -> Unit)? = null // studentId
+    onAddExtraClass: ((String) -> Unit)? = null, // studentId
+    isClassActive: Boolean = false,
+    onStopClass: (() -> Unit)? = null
 ) {
     var exceptionType: ExceptionType? by remember {
         mutableStateOf(item.exception?.type)
@@ -136,7 +138,9 @@ fun ScheduleExceptionDialog(
                     studentName = item.student.name,
                     onStartClass = onStartClass,
                     onAddExtraClass = onAddExtraClass,
-                    onDismiss = onDismiss
+                    onDismiss = onDismiss,
+                    isClassActive = isClassActive,
+                    onStopClass = onStopClass
                 )
 
                 ScheduleExceptionTypeSelector(

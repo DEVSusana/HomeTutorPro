@@ -103,15 +103,13 @@ object WidgetViewBinder {
 
         // Next class preview while active class is running
         if (nextClass != null) {
+            val classStart = WidgetTimeFormatter.parseTimeSafely(nextClass.startTime)
+            val sessionEnd = Instant.ofEpochMilli(activeSession.startTimeMillis)
+                .atZone(ZoneId.systemDefault()).toLocalTime()
+                .plusMinutes(activeSession.durationMinutes)
             val isSameActive = nextClass.student.id == activeSession.studentId &&
                 nextClass.date == LocalDate.now() &&
-                try {
-                    val classStart = WidgetTimeFormatter.parseTimeSafely(nextClass.startTime)
-                    val sessionEnd = Instant.ofEpochMilli(activeSession.startTimeMillis)
-                        .atZone(ZoneId.systemDefault()).toLocalTime()
-                        .plusMinutes(activeSession.durationMinutes)
-                    classStart != null && classStart.isBefore(sessionEnd)
-                } catch (_: Exception) { false }
+                classStart != null && classStart.isBefore(sessionEnd)
 
             if (!isSameActive) {
                 val dateLabel = WidgetTimeFormatter.formatScheduleDate(context, nextClass.date)
@@ -233,17 +231,21 @@ object WidgetViewBinder {
                 views.setViewVisibility(R.id.btn_widget_navigate, View.GONE)
             }
 
-            if (isActionsEnabled) {
+            val isToday = nextClass.date == LocalDate.now()
+            if (nextClass.date.isAfter(LocalDate.now())) {
+                WidgetRefreshScheduler.scheduleMidnightRefresh(context)
+            } else {
+                WidgetRefreshScheduler.cancelMidnightRefresh(context)
+            }
+            if (isActionsEnabled && isToday) {
                 views.setViewVisibility(R.id.btn_start_class, View.VISIBLE)
 
                 // Calculate duration in minutes safely
-                val durationMinutes = try {
-                    val start = WidgetTimeFormatter.parseTimeSafely(nextClass.startTime)
-                    val end = WidgetTimeFormatter.parseTimeSafely(nextClass.endTime)
-                    if (start != null && end != null) {
-                        Duration.between(start, end).toMinutes().coerceAtLeast(15)
-                    } else 60L
-                } catch (_: Exception) {
+                val start = WidgetTimeFormatter.parseTimeSafely(nextClass.startTime)
+                val end = WidgetTimeFormatter.parseTimeSafely(nextClass.endTime)
+                val durationMinutes = if (start != null && end != null) {
+                    Duration.between(start, end).toMinutes().coerceAtLeast(15)
+                } else {
                     60L
                 }
 
@@ -254,6 +256,7 @@ object WidgetViewBinder {
                     putExtra(ClassTimerWidget.EXTRA_STUDENT_ID, nextClass.student.id)
                     putExtra(ClassTimerWidget.EXTRA_STUDENT_NAME, nextClass.student.name)
                     putExtra(ClassTimerWidget.EXTRA_DURATION_MINUTES, durationMinutes)
+                    putExtra(ClassTimerWidget.EXTRA_SCHEDULED_DATE, nextClass.date.toString())
                     if (!currentTutorId.isNullOrBlank()) {
                         putExtra(ClassTimerWidget.EXTRA_TUTOR_ID, currentTutorId)
                     }
@@ -266,10 +269,11 @@ object WidgetViewBinder {
                 )
                 views.setOnClickPendingIntent(R.id.btn_start_class, pendingStartIntent)
             } else {
-                // Actions disabled remotely via kill-switch: hide start button, tapping card opens main app
+                // Actions disabled remotely or class is on a future day: hide start button
                 views.setViewVisibility(R.id.btn_start_class, View.GONE)
             }
         } else {
+            WidgetRefreshScheduler.cancelMidnightRefresh(context)
             views.setViewVisibility(R.id.widget_class_tag_badge, View.GONE)
             views.setViewVisibility(R.id.layout_aux_info, View.GONE)
             views.setViewVisibility(R.id.widget_door_code_text, View.GONE)
