@@ -18,12 +18,15 @@ import com.devsusana.hometutorpro.domain.usecases.IScheduleClassEndNotificationU
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
-import com.devsusana.hometutorpro.domain.entities.ActiveSession
+import com.devsusana.hometutorpro.domain.usecases.ICancelClassEndNotificationUseCase
+import com.devsusana.hometutorpro.domain.usecases.IConsolidateActiveSessionUseCase
+import com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase
 import com.devsusana.hometutorpro.domain.usecases.IGetSharedResourcesUseCase
 import com.devsusana.hometutorpro.domain.usecases.IStartActiveSessionUseCase
 import com.devsusana.hometutorpro.domain.usecases.IStopActiveSessionUseCase
 import com.devsusana.hometutorpro.domain.repository.AgentContextRepository
 import com.devsusana.hometutorpro.domain.repository.DateTimeProvider
+import com.devsusana.hometutorpro.domain.repository.IWidgetUpdater
 import com.devsusana.hometutorpro.domain.usecases.implementations.sue.ISpanishPhoneticMatcher
 import com.devsusana.hometutorpro.domain.usecases.implementations.sue.SpanishPhoneticMatcher
 
@@ -47,7 +50,11 @@ class StudentTools @Inject constructor(
     private val phoneticMatcher: ISpanishPhoneticMatcher,
     private val dateTimeProvider: DateTimeProvider? = null,
     private val startActiveSessionUseCase: IStartActiveSessionUseCase? = null,
-    private val stopActiveSessionUseCase: IStopActiveSessionUseCase? = null
+    private val stopActiveSessionUseCase: IStopActiveSessionUseCase? = null,
+    private val widgetUpdater: IWidgetUpdater? = null,
+    private val getActiveSessionUseCase: IGetActiveSessionUseCase? = null,
+    private val consolidateActiveSessionUseCase: IConsolidateActiveSessionUseCase? = null,
+    private val cancelClassEndNotificationUseCase: ICancelClassEndNotificationUseCase? = null
 ) {
 
     constructor(
@@ -105,49 +112,21 @@ class StudentTools @Inject constructor(
         return SueOperationResult.StudentsWithBalance(students)
     }
 
-    /**
-     * Extracts a matched student detail from a natural language query.
-     *
-     * Uses a two-pass matching strategy:
-     * 1. Exact first-name word-boundary match.
-     * 2. Partial match fallback (min 4 chars).
-     */
-    private fun normalizeName(name: String): String = phoneticMatcher.normalizeName(name)
-
-    private fun normalizeConsonants(name: String): String = phoneticMatcher.normalizeConsonants(name)
-
     suspend fun extractRelevantStudent(query: String): AgentStudentDetail? {
         val students = queryStudentsUseCase.getAllStudents()
-        val normalizedQuery = normalizeName(query)
+        val normalizedQuery = phoneticMatcher.normalizeName(query)
         val queryWords = normalizedQuery.split(Regex("\\s+"))
-
-        val exactMatch = students.find { student ->
-            val firstName = student.name.substringBefore(" ")
-            val normFirst = normalizeName(firstName)
-            normFirst.length >= 3 && Regex("\\b${Regex.escape(normFirst)}\\b").containsMatchIn(normalizedQuery)
+        val matched = students.find { s ->
+            val nf = phoneticMatcher.normalizeName(s.name.substringBefore(" "))
+            nf.length >= 3 && Regex("\\b${Regex.escape(nf)}\\b").containsMatchIn(normalizedQuery)
+        } ?: students.find { s ->
+            val nf = phoneticMatcher.normalizeName(s.name.substringBefore(" "))
+            nf.length >= 4 && queryWords.any { it.contains(nf) }
+        } ?: students.find { s ->
+            val nf = phoneticMatcher.normalizeConsonants(s.name.substringBefore(" "))
+            nf.length >= 3 && queryWords.any { phoneticMatcher.normalizeConsonants(it) == nf }
         }
-
-        val substringMatch = exactMatch
-            ?: students.find { student ->
-                val firstName = student.name.substringBefore(" ")
-                val normFirst = normalizeName(firstName)
-                normFirst.length >= 4 && queryWords.any { it.contains(normFirst) }
-            }
-
-        // Tercer paso: Coincidencia fonética por consonantes (consonant skeleton match)
-        // Permite casar "Arantxa" con "Arntxa" comparando palabra por palabra
-        val matchedStudent = substringMatch
-            ?: students.find { student ->
-                val firstName = student.name.substringBefore(" ")
-                val normFirst = normalizeConsonants(firstName)
-                normFirst.length >= 3 && queryWords.any { word ->
-                    normalizeConsonants(word) == normFirst
-                }
-            }
-
-        return matchedStudent?.let { student ->
-            queryStudentsUseCase.searchByName(student.name).firstOrNull()
-        }
+        return matched?.let { queryStudentsUseCase.searchByName(it.name).firstOrNull() }
     }
 
     /**
@@ -158,447 +137,96 @@ class StudentTools @Inject constructor(
         return SueOperationResult.ActiveStudentCount(count)
     }
 
-    /**
-     * Prepares a RegisterPayment action for user confirmation.
-     */
-    suspend fun prepareRegisterPayment(
-        studentName: String,
-        amount: Double,
-        paymentType: PaymentType
-    ): SueOperationResult.Prepare {
-        val results = queryStudentsUseCase.searchByName(studentName)
-        val match = results.firstOrNull { it.name.lowercase().contains(studentName.lowercase()) }
-
-        if (match == null) {
-            return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.STUDENT_NOT_FOUND)
+    suspend fun prepareRegisterPayment(studentName: String, amount: Double, paymentType: PaymentType): SueOperationResult.Prepare =
+        StudentActionPreparer.prepareForStudent(studentName, queryStudentsUseCase) {
+            SuePendingAction.RegisterPayment(it.name, it.studentId, amount, paymentType)
         }
 
-        val action = SuePendingAction.RegisterPayment(
-            studentName = match.name,
-            studentId = match.studentId,
-            amount = amount,
-            paymentType = paymentType
-        )
-        return SueOperationResult.Prepare.Success(action)
-    }
+    suspend fun executeRegisterPayment(action: SuePendingAction.RegisterPayment): SueOperationResult.Execute =
+        StudentActionExecutor.executeRegisterPayment(action, authRepository, registerPaymentUseCase)
 
-    /**
-     * Executes a confirmed RegisterPayment action.
-     */
-    suspend fun executeRegisterPayment(action: SuePendingAction.RegisterPayment): SueOperationResult.Execute {
-        val professorId = authRepository.currentUser.value?.uid
-            ?: return SueOperationResult.Execute.AuthError
-
-        return when (val result = registerPaymentUseCase(
-            professorId = professorId,
-            studentId = action.studentId,
-            amountPaid = action.amount,
-            paymentType = action.paymentType
-        )) {
-            is Result.Success -> SueOperationResult.Execute.Success(action)
-            is Result.Error -> SueOperationResult.Execute.Error(result.error)
-        }
-    }
-
-    /**
-     * Prepares an AddBalance action for user confirmation.
-     */
-    suspend fun prepareAddBalance(
-        studentName: String,
-        amount: Double
-    ): SueOperationResult.Prepare {
-        val results = queryStudentsUseCase.searchByName(studentName)
-        val match = results.firstOrNull { it.name.lowercase().contains(studentName.lowercase()) }
-
-        if (match == null) {
-            return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.STUDENT_NOT_FOUND)
+    suspend fun prepareAddBalance(studentName: String, amount: Double): SueOperationResult.Prepare =
+        StudentActionPreparer.prepareForStudent(studentName, queryStudentsUseCase) {
+            SuePendingAction.AddBalance(it.name, it.studentId, amount)
         }
 
-        val action = SuePendingAction.AddBalance(
-            studentName = match.name,
-            studentId = match.studentId,
-            amount = amount
-        )
-        return SueOperationResult.Prepare.Success(action)
-    }
+    suspend fun executeAddBalance(action: SuePendingAction.AddBalance): SueOperationResult.Execute =
+        StudentActionExecutor.executeAddBalance(action, authRepository, addToBalanceUseCase)
 
-    /**
-     * Executes a confirmed AddBalance action.
-     */
-    suspend fun executeAddBalance(action: SuePendingAction.AddBalance): SueOperationResult.Execute {
-        val professorId = authRepository.currentUser.value?.uid
-            ?: return SueOperationResult.Execute.AuthError
+    suspend fun prepareStartClass(studentName: String, durationMinutes: Int): SueOperationResult.Prepare =
+        StudentActionPreparer.prepareStartClass(studentName, durationMinutes, queryStudentsUseCase, getActiveSessionUseCase)
 
-        return when (val result = addToBalanceUseCase(
-            professorId = professorId,
-            studentId = action.studentId,
-            amount = action.amount
-        )) {
-            is Result.Success -> SueOperationResult.Execute.Success(action)
-            is Result.Error -> SueOperationResult.Execute.Error(result.error)
-        }
-    }
-
-    /**
-     * Prepares a StartClass action for user confirmation.
-     */
-    suspend fun prepareStartClass(
-        studentName: String,
-        durationMinutes: Int
-    ): SueOperationResult.Prepare {
-        val results = queryStudentsUseCase.searchByName(studentName)
-        val match = results.firstOrNull { it.name.lowercase().contains(studentName.lowercase()) }
-
-        if (match == null) {
-            return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.STUDENT_NOT_FOUND)
-        }
-
-        val action = SuePendingAction.StartClass(
-            studentName = match.name,
-            studentId = match.studentId,
-            durationMinutes = durationMinutes
-        )
-        return SueOperationResult.Prepare.Success(action)
-    }
-
-    /**
-     * Executes a confirmed StartClass action.
-     */
-    suspend fun executeStartClass(action: SuePendingAction.StartClass): SueOperationResult.Execute {
-        val professorId = authRepository.currentUser.value?.uid
-            ?: return SueOperationResult.Execute.AuthError
-
-        val student = getStudentByIdUseCase(professorId, action.studentId).first()
-            ?: return SueOperationResult.Execute.Error(DomainError.StudentNotFound)
-
-        val priceToAdd = (action.durationMinutes / 60.0) * student.pricePerHour
-        val newBalance = student.pendingBalance + priceToAdd
-        val updatedStudent = student.copy(pendingBalance = newBalance)
-
-        return when (val result = saveStudentUseCase(professorId, updatedStudent)) {
-            is Result.Success -> {
-                val sessionStartTime = dateTimeProvider?.currentTimeMillis() ?: System.currentTimeMillis()
-
-                startActiveSessionUseCase?.invoke(
-                    ActiveSession(
-                        studentId = student.id,
-                        studentName = student.name,
-                        startTimeMillis = sessionStartTime,
-                        durationMinutes = action.durationMinutes.toLong(),
-                        isOngoing = true,
-                        tutorId = professorId,
-                        isBilled = true
-                    )
-                )
-                // Notification is best-effort; failure to schedule alarm must never cancel the ongoing session
-                scheduleClassEndNotificationUseCase(student.name, action.durationMinutes.toLong())
-                SueOperationResult.Execute.Success(action)
-            }
-            is Result.Error -> SueOperationResult.Execute.Error(result.error)
-        }
-    }
-
-    /**
-     * Prepares a CreateStudent action for user confirmation.
-     */
-    suspend fun prepareCreateStudent(
-        name: String,
-        course: String,
-        subjects: String,
-        pricePerHour: Double
-    ): SueOperationResult.Prepare {
-        if (name.isBlank()) {
-            return SueOperationResult.Prepare.Error(
-                SueOperationResult.ErrorType.UNKNOWN,
-                "El nombre del alumno no puede estar vacío."
-            )
-        }
-        if (pricePerHour <= 0) {
-            return SueOperationResult.Prepare.Error(
-                SueOperationResult.ErrorType.UNKNOWN,
-                "El precio por hora debe ser mayor que cero."
-            )
-        }
-        val action = SuePendingAction.CreateStudent(
-            name = name,
-            course = course,
-            subjects = subjects,
-            pricePerHour = pricePerHour
-        )
-        return SueOperationResult.Prepare.Success(action)
-    }
-
-    /**
-     * Executes a confirmed CreateStudent action.
-     */
-    suspend fun executeCreateStudent(action: SuePendingAction.CreateStudent): SueOperationResult.Execute {
-        val professorId = authRepository.currentUser.value?.uid
-            ?: return SueOperationResult.Execute.AuthError
-
-        val student = Student(
-            professorId = professorId,
-            name = action.name,
-            course = action.course.trim(),
-            subjects = action.subjects.trim(),
-            pricePerHour = action.pricePerHour,
-            address = "No address", // Default placeholder for quick voice creation
-            studentEmail = "${action.name.lowercase().replace(" ", "")}@example.com", // Default email placeholder for quick voice creation
-            isActive = true
+    suspend fun executeStartClass(action: SuePendingAction.StartClass): SueOperationResult.Execute =
+        StudentActionExecutor.executeStartClass(
+            action, authRepository, getStudentByIdUseCase, startActiveSessionUseCase,
+            scheduleClassEndNotificationUseCase, dateTimeProvider, widgetUpdater,
+            getActiveSessionUseCase, consolidateActiveSessionUseCase, stopActiveSessionUseCase, cancelClassEndNotificationUseCase
         )
 
-        return when (val result = saveStudentUseCase(professorId, student)) {
-            is Result.Success -> SueOperationResult.Execute.Success(action)
-            is Result.Error -> SueOperationResult.Execute.Error(result.error)
-        }
-    }
-
-    /**
-     * Prepares a DeleteStudent action for user confirmation.
-     */
-    suspend fun prepareDeleteStudent(studentName: String): SueOperationResult.Prepare {
-        val results = queryStudentsUseCase.searchByName(studentName)
-        val match = results.firstOrNull { it.name.lowercase().contains(studentName.lowercase()) }
-
-        if (match == null) {
-            return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.STUDENT_NOT_FOUND)
-        }
-
-        val action = SuePendingAction.DeleteStudent(
-            studentName = match.name,
-            studentId = match.studentId
+    suspend fun executeStopClass(action: SuePendingAction.StopClass): SueOperationResult.Execute =
+        StudentActionExecutor.executeStopClass(
+            action, getActiveSessionUseCase, consolidateActiveSessionUseCase,
+            stopActiveSessionUseCase, cancelClassEndNotificationUseCase, widgetUpdater
         )
-        return SueOperationResult.Prepare.Success(action)
-    }
 
-    /**
-     * Executes a confirmed DeleteStudent action.
-     */
-    suspend fun executeDeleteStudent(action: SuePendingAction.DeleteStudent): SueOperationResult.Execute {
-        val professorId = authRepository.currentUser.value?.uid
-            ?: return SueOperationResult.Execute.AuthError
+    suspend fun prepareCreateStudent(name: String, course: String, subjects: String, pricePerHour: Double): SueOperationResult.Prepare =
+        StudentActionPreparer.prepareCreateStudent(name, course, subjects, pricePerHour)
 
-        return when (val result = deleteStudentUseCase(professorId, action.studentId)) {
-            is Result.Success -> SueOperationResult.Execute.Success(action)
-            is Result.Error -> SueOperationResult.Execute.Error(result.error)
-        }
-    }
+    suspend fun executeCreateStudent(action: SuePendingAction.CreateStudent): SueOperationResult.Execute =
+        StudentActionExecutor.executeCreateStudent(action, authRepository, saveStudentUseCase)
 
-    /**
-     * Prepares an action to update a student's notes.
-     */
-    suspend fun prepareUpdateNotesAction(studentName: String, notes: String): SueOperationResult.Prepare {
-        val results = queryStudentsUseCase.searchByName(studentName)
-        val match = results.firstOrNull { it.name.lowercase().contains(studentName.lowercase()) }
-
-        if (match == null) {
-            return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.STUDENT_NOT_FOUND)
+    suspend fun prepareDeleteStudent(studentName: String): SueOperationResult.Prepare =
+        StudentActionPreparer.prepareForStudent(studentName, queryStudentsUseCase) {
+            SuePendingAction.DeleteStudent(it.name, it.studentId)
         }
 
-        val action = SuePendingAction.UpdateStudentNotes(
-            studentId = match.studentId,
-            studentName = match.name,
-            notes = notes
-        )
-        return SueOperationResult.Prepare.Success(action)
-    }
+    suspend fun executeDeleteStudent(action: SuePendingAction.DeleteStudent): SueOperationResult.Execute =
+        StudentActionExecutor.executeDeleteStudent(action, authRepository, deleteStudentUseCase)
 
-    /**
-     * Executes the update student notes action.
-     */
-    suspend fun executeUpdateNotesAction(action: SuePendingAction.UpdateStudentNotes): SueOperationResult.Execute {
-        val professorId = authRepository.currentUser.value?.uid
-            ?: return SueOperationResult.Execute.AuthError
-
-        val studentFlow = getStudentByIdUseCase(professorId, action.studentId)
-        val student = studentFlow.first()
-            ?: return SueOperationResult.Execute.Error(DomainError.StudentNotFound)
-
-        val updatedStudent = student.copy(notes = action.notes)
-        return when (val result = saveStudentUseCase(professorId, updatedStudent)) {
-            is Result.Success -> SueOperationResult.Execute.Success(action)
-            is Result.Error -> SueOperationResult.Execute.Error(result.error)
-        }
-    }
-
-    /**
-     * Prepares an action to update a student's address (including portero / intercom number).
-     */
-    suspend fun prepareUpdateAddressAction(studentName: String, address: String): SueOperationResult.Prepare {
-        val match = findStudentByName(studentName)
-            ?: return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.STUDENT_NOT_FOUND)
-
-        if (address.isBlank()) {
-            return SueOperationResult.Prepare.Error(
-                SueOperationResult.ErrorType.UNKNOWN,
-                "La dirección no puede estar vacía."
-            )
+    suspend fun prepareUpdateNotesAction(studentName: String, notes: String): SueOperationResult.Prepare =
+        StudentActionPreparer.prepareForStudent(studentName, queryStudentsUseCase) {
+            SuePendingAction.UpdateStudentNotes(it.studentId, it.name, notes)
         }
 
-        val finalAddress = if (match.address.isNotBlank() &&
-            (address.startsWith("Portero:", ignoreCase = true) ||
-             address.startsWith("Código:", ignoreCase = true) ||
-             address.startsWith("Telefonillo:", ignoreCase = true) ||
-             address.startsWith("Intercom:", ignoreCase = true) ||
-             address.startsWith("Timbre:", ignoreCase = true)) &&
-            !match.address.contains(address, ignoreCase = true)
-        ) {
-            "${match.address.trim().trimEnd(',')}, $address"
-        } else {
-            address
+    suspend fun executeUpdateNotesAction(action: SuePendingAction.UpdateStudentNotes): SueOperationResult.Execute =
+        StudentActionExecutor.updateStudentField(action, action.studentId, authRepository, getStudentByIdUseCase, saveStudentUseCase) {
+            it.copy(notes = action.notes)
         }
 
-        val action = SuePendingAction.UpdateStudentAddress(
-            studentId = match.studentId,
-            studentName = match.name,
-            address = finalAddress
-        )
-        return SueOperationResult.Prepare.Success(action)
-    }
+    suspend fun prepareUpdateAddressAction(studentName: String, address: String): SueOperationResult.Prepare =
+        StudentActionPreparer.prepareUpdateAddressAction(studentName, address, queryStudentsUseCase)
 
-    /**
-     * Executes the update student address action.
-     */
-    suspend fun executeUpdateAddressAction(action: SuePendingAction.UpdateStudentAddress): SueOperationResult.Execute {
-        val professorId = authRepository.currentUser.value?.uid
-            ?: return SueOperationResult.Execute.AuthError
-
-        val studentFlow = getStudentByIdUseCase(professorId, action.studentId)
-        val student = studentFlow.first()
-            ?: return SueOperationResult.Execute.Error(DomainError.StudentNotFound)
-
-        val updatedStudent = student.copy(address = action.address)
-        return when (val result = saveStudentUseCase(professorId, updatedStudent)) {
-            is Result.Success -> SueOperationResult.Execute.Success(action)
-            is Result.Error -> SueOperationResult.Execute.Error(result.error)
-        }
-    }
-
-    /**
-     * Prepares an action to update a student's hourly rate / price per hour.
-     */
-    suspend fun prepareUpdatePriceAction(studentName: String, pricePerHour: Double): SueOperationResult.Prepare {
-        if (pricePerHour <= 0.0 || pricePerHour > 500.0) {
-            return SueOperationResult.Prepare.Error(
-                SueOperationResult.ErrorType.UNKNOWN,
-                "El precio por hora debe ser un valor válido mayor que cero."
-            )
+    suspend fun executeUpdateAddressAction(action: SuePendingAction.UpdateStudentAddress): SueOperationResult.Execute =
+        StudentActionExecutor.updateStudentField(action, action.studentId, authRepository, getStudentByIdUseCase, saveStudentUseCase) {
+            it.copy(address = action.address)
         }
 
-        val match = findStudentByName(studentName)
-            ?: return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.STUDENT_NOT_FOUND)
+    suspend fun prepareUpdatePriceAction(studentName: String, pricePerHour: Double): SueOperationResult.Prepare =
+        StudentActionPreparer.prepareUpdatePriceAction(studentName, pricePerHour, queryStudentsUseCase)
 
-        val action = SuePendingAction.UpdateStudentPrice(
-            studentId = match.studentId,
-            studentName = match.name,
-            pricePerHour = pricePerHour
-        )
-        return SueOperationResult.Prepare.Success(action)
-    }
-
-    /**
-     * Executes the update student price action.
-     */
-    suspend fun executeUpdatePriceAction(action: SuePendingAction.UpdateStudentPrice): SueOperationResult.Execute {
-        val professorId = authRepository.currentUser.value?.uid
-            ?: return SueOperationResult.Execute.AuthError
-
-        val studentFlow = getStudentByIdUseCase(professorId, action.studentId)
-        val student = studentFlow.first()
-            ?: return SueOperationResult.Execute.Error(DomainError.StudentNotFound)
-
-        val updatedStudent = student.copy(pricePerHour = action.pricePerHour)
-        return when (val result = saveStudentUseCase(professorId, updatedStudent)) {
-            is Result.Success -> SueOperationResult.Execute.Success(action)
-            is Result.Error -> SueOperationResult.Execute.Error(result.error)
-        }
-    }
-
-    /**
-     * Prepares an action to update a student's phone number.
-     */
-    suspend fun prepareUpdatePhoneAction(studentName: String, phone: String): SueOperationResult.Prepare {
-        val cleanPhone = phone.trim()
-        if (cleanPhone.isBlank()) {
-            return SueOperationResult.Prepare.Error(
-                SueOperationResult.ErrorType.UNKNOWN,
-                "El teléfono no puede estar vacío."
-            )
+    suspend fun executeUpdatePriceAction(action: SuePendingAction.UpdateStudentPrice): SueOperationResult.Execute =
+        StudentActionExecutor.updateStudentField(action, action.studentId, authRepository, getStudentByIdUseCase, saveStudentUseCase) {
+            it.copy(pricePerHour = action.pricePerHour)
         }
 
-        val match = findStudentByName(studentName)
-            ?: return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.STUDENT_NOT_FOUND)
+    suspend fun prepareUpdatePhoneAction(studentName: String, phone: String): SueOperationResult.Prepare =
+        StudentActionPreparer.prepareUpdatePhoneAction(studentName, phone, queryStudentsUseCase)
 
-        val action = SuePendingAction.UpdateStudentPhone(
-            studentId = match.studentId,
-            studentName = match.name,
-            phone = cleanPhone
-        )
-        return SueOperationResult.Prepare.Success(action)
-    }
-
-    /**
-     * Executes the update student phone action.
-     */
-    suspend fun executeUpdatePhoneAction(action: SuePendingAction.UpdateStudentPhone): SueOperationResult.Execute {
-        val professorId = authRepository.currentUser.value?.uid
-            ?: return SueOperationResult.Execute.AuthError
-
-        val studentFlow = getStudentByIdUseCase(professorId, action.studentId)
-        val student = studentFlow.first()
-            ?: return SueOperationResult.Execute.Error(DomainError.StudentNotFound)
-
-        val updatedStudent = student.copy(studentPhone = action.phone)
-        return when (val result = saveStudentUseCase(professorId, updatedStudent)) {
-            is Result.Success -> SueOperationResult.Execute.Success(action)
-            is Result.Error -> SueOperationResult.Execute.Error(result.error)
-        }
-    }
-
-    /**
-     * Prepares an action to update a student's course.
-     */
-    suspend fun prepareUpdateCourseAction(studentName: String, course: String): SueOperationResult.Prepare {
-        val cleanCourse = course.trim()
-        if (cleanCourse.isBlank()) {
-            return SueOperationResult.Prepare.Error(
-                SueOperationResult.ErrorType.UNKNOWN,
-                "El curso no puede estar vacío."
-            )
+    suspend fun executeUpdatePhoneAction(action: SuePendingAction.UpdateStudentPhone): SueOperationResult.Execute =
+        StudentActionExecutor.updateStudentField(action, action.studentId, authRepository, getStudentByIdUseCase, saveStudentUseCase) {
+            it.copy(studentPhone = action.phone)
         }
 
-        val match = findStudentByName(studentName)
-            ?: return SueOperationResult.Prepare.Error(SueOperationResult.ErrorType.STUDENT_NOT_FOUND)
-
-        val action = SuePendingAction.UpdateStudentCourse(
-            studentId = match.studentId,
-            studentName = match.name,
-            course = cleanCourse
-        )
-        return SueOperationResult.Prepare.Success(action)
-    }
-
-    private suspend fun findStudentByName(studentName: String): AgentStudentDetail? {
-        val results = queryStudentsUseCase.searchByName(studentName)
-        return results.firstOrNull { it.name.lowercase().contains(studentName.lowercase()) }
-    }
+    suspend fun prepareUpdateCourseAction(studentName: String, course: String): SueOperationResult.Prepare =
+        StudentActionPreparer.prepareUpdateCourseAction(studentName, course, queryStudentsUseCase)
 
     /**
      * Executes the update student course action.
      */
-    suspend fun executeUpdateCourseAction(action: SuePendingAction.UpdateStudentCourse): SueOperationResult.Execute {
-        val professorId = authRepository.currentUser.value?.uid
-            ?: return SueOperationResult.Execute.AuthError
-
-        val studentFlow = getStudentByIdUseCase(professorId, action.studentId)
-        val student = studentFlow.first()
-            ?: return SueOperationResult.Execute.Error(DomainError.StudentNotFound)
-
-        val updatedStudent = student.copy(course = action.course)
-        return when (val result = saveStudentUseCase(professorId, updatedStudent)) {
-            is Result.Success -> SueOperationResult.Execute.Success(action)
-            is Result.Error -> SueOperationResult.Execute.Error(result.error)
+    suspend fun executeUpdateCourseAction(action: SuePendingAction.UpdateStudentCourse): SueOperationResult.Execute =
+        StudentActionExecutor.updateStudentField(action, action.studentId, authRepository, getStudentByIdUseCase, saveStudentUseCase) {
+            it.copy(course = action.course)
         }
-    }
 
     /**
      * Returns the list of resources shared with a student.
@@ -647,9 +275,6 @@ class StudentTools @Inject constructor(
      * Returns all completed class logs for the current professor across every student.
      * Used to answer global historical queries like "¿cuántas clases he dado este mes?".
      */
-    suspend fun getAllClassLogs(): List<com.devsusana.hometutorpro.domain.entities.AgentClassLog> {
-        return agentContextRepository.getAllClassLogs()
-    }
+    suspend fun getAllClassLogs(): List<com.devsusana.hometutorpro.domain.entities.AgentClassLog> =
+        agentContextRepository.getAllClassLogs()
 }
-
-

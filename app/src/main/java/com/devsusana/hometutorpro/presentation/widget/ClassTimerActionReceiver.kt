@@ -92,7 +92,8 @@ class ClassTimerActionReceiver : BroadcastReceiver() {
 
         val isActionsEnabled = try {
             configRepository.isWidgetActionsEnabled()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            SafeLogger.e(TAG, "Error fetching widget actions config, defaulting to enabled", e)
             true
         }
         if (action == ACTION_START_CLASS && !isActionsEnabled) {
@@ -137,6 +138,18 @@ class ClassTimerActionReceiver : BroadcastReceiver() {
         val explicitStudentId = intent.getStringExtra(ClassTimerWidget.EXTRA_STUDENT_ID)
         if (explicitStudentId.isNullOrBlank()) {
             SafeLogger.w(TAG, "Cannot start class: Missing EXTRA_STUDENT_ID in intent payload")
+            return
+        }
+
+        // Reject missing, malformed, past, or future scheduled dates so stale widget intents cannot start wrong-day classes
+        val scheduledDateStr = intent.getStringExtra(ClassTimerWidget.EXTRA_SCHEDULED_DATE)
+        val scheduledDate = try {
+            if (scheduledDateStr.isNullOrBlank()) null else java.time.LocalDate.parse(scheduledDateStr)
+        } catch (_: Exception) {
+            null
+        }
+        if (scheduledDate != java.time.LocalDate.now()) {
+            SafeLogger.w(TAG, "Cannot start class: Scheduled date '$scheduledDateStr' does not match today")
             return
         }
 

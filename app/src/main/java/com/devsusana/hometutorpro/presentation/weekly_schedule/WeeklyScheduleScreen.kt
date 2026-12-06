@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.devsusana.hometutorpro.R
+import com.devsusana.hometutorpro.presentation.components.ActiveSessionConflictDialog
 import com.devsusana.hometutorpro.presentation.components.FeedbackDialog
 import com.devsusana.hometutorpro.presentation.components.ScheduleExceptionDialog
 import com.devsusana.hometutorpro.presentation.schedule.components.MonthlyScheduleView
@@ -36,6 +37,8 @@ import kotlinx.coroutines.launch
 
 import androidx.compose.material.icons.filled.Menu
 import com.devsusana.hometutorpro.navigation.LocalNavigationControl
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.tooling.preview.Preview
 import com.devsusana.hometutorpro.domain.entities.CalendarOccurrence
@@ -58,9 +61,14 @@ fun WeeklyScheduleScreen(
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshActiveSession()
+    }
     var isGridView by rememberSaveable { mutableStateOf(false) }
     var isMonthlyView by rememberSaveable { mutableStateOf(false) }
     var showStartClassDialog by rememberSaveable { mutableStateOf(false) }
+    var showActiveConflictDialog by rememberSaveable { mutableStateOf(false) }
     var selectedStudentId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedStudentName by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -92,6 +100,21 @@ fun WeeklyScheduleScreen(
         }
     )
     
+    if (showActiveConflictDialog) {
+        ActiveSessionConflictDialog(
+            activeStudentName = state.activeSessionStudentName ?: "",
+            onConfirmStopAndStart = {
+                showActiveConflictDialog = false
+                viewModel.stopClass { showStartClassDialog = true }
+            },
+            onDismiss = {
+                showActiveConflictDialog = false
+                selectedStudentId = null
+                selectedStudentName = null
+            }
+        )
+    }
+
     if (showStartClassDialog && selectedStudentId != null && selectedStudentName != null) {
         StartClassDialog(
             onDismiss = { 
@@ -140,9 +163,15 @@ fun WeeklyScheduleScreen(
                 onStartClass = { studentId, studentName ->
                     selectedStudentId = studentId
                     selectedStudentName = studentName
-                    showStartClassDialog = true
+                    if (state.activeSessionStudentId != null && state.activeSessionStudentId != studentId) {
+                        showActiveConflictDialog = true
+                    } else {
+                        showStartClassDialog = true
+                    }
                 },
-                onAddExtraClass = viewModel::openAddExtraClassDialog
+                onAddExtraClass = viewModel::openAddExtraClassDialog,
+                isClassActive = state.activeSessionStudentId == selectedSchedule.student.id,
+                onStopClass = viewModel::stopClass
             )
         }
     }

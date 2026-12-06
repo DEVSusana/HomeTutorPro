@@ -7,6 +7,9 @@ import com.devsusana.hometutorpro.domain.core.Result
 import com.devsusana.hometutorpro.domain.entities.ActiveSession
 import com.devsusana.hometutorpro.domain.entities.PaymentType
 import com.devsusana.hometutorpro.domain.usecases.IAddToBalanceUseCase
+import com.devsusana.hometutorpro.domain.usecases.ICancelClassEndNotificationUseCase
+import com.devsusana.hometutorpro.domain.usecases.IConsolidateActiveSessionUseCase
+import com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase
 import com.devsusana.hometutorpro.domain.usecases.IRegisterPaymentUseCase
 import com.devsusana.hometutorpro.domain.usecases.ISaveStudentUseCase
 import com.devsusana.hometutorpro.domain.usecases.IScheduleClassEndNotificationUseCase
@@ -20,6 +23,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/**
+ * Delegate handling student financial operations (payments, balance updates, and class sessions)
+ * for [StudentDetailViewModel].
+ */
 class StudentFinanceDelegate @Inject constructor(
     private val registerPaymentUseCase: IRegisterPaymentUseCase,
     private val addToBalanceUseCase: IAddToBalanceUseCase,
@@ -28,7 +35,10 @@ class StudentFinanceDelegate @Inject constructor(
     private val application: Application,
     private val scheduleClassEndNotificationUseCase: IScheduleClassEndNotificationUseCase? = null,
     private val startActiveSessionUseCase: IStartActiveSessionUseCase? = null,
-    private val stopActiveSessionUseCase: IStopActiveSessionUseCase? = null
+    private val stopActiveSessionUseCase: IStopActiveSessionUseCase? = null,
+    private val getActiveSessionUseCase: IGetActiveSessionUseCase? = null,
+    private val consolidateActiveSessionUseCase: IConsolidateActiveSessionUseCase? = null,
+    private val cancelClassEndNotificationUseCase: ICancelClassEndNotificationUseCase? = null
 ) : IStudentFinanceDelegate {
 
     override fun registerPayment(
@@ -104,6 +114,7 @@ class StudentFinanceDelegate @Inject constructor(
         }
     }
 
+    /** @inheritDoc */
     override fun startClass(
         professorId: String,
         studentId: String,
@@ -118,54 +129,137 @@ class StudentFinanceDelegate @Inject constructor(
             }
 
             val currentStudent = state.value.student ?: return@launch
-            // Use DB-sourced pricePerHour from the student entity
-            val verifiedPrice = currentStudent.pricePerHour
-            val amountToAdd = (duration.toDouble() / 60.0) * verifiedPrice
             state.value = state.value.copy(isLoading = true)
 
-            // Use atomic addToBalance instead of full entity overwrite.
-            // This prevents race conditions where a concurrent registerPayment
-            // updated the DB balance but the in-memory student still has the old value.
-            when (addToBalanceUseCase(professorId, studentId, amountToAdd)) {
-                is Result.Success -> {
-                    // Optimistic UI update
-                    val updatedStudent = currentStudent.copy(
-                        pendingBalance = currentStudent.pendingBalance + amountToAdd,
-                        lastClassDate = System.currentTimeMillis()
-                    )
-                    startActiveSessionUseCase?.invoke(
-                        ActiveSession(
-                            studentId = currentStudent.id,
-                            studentName = currentStudent.name,
-                            startTimeMillis = System.currentTimeMillis(),
-                            durationMinutes = duration.toLong(),
-                            isOngoing = true,
-                            tutorId = professorId,
-                            isBilled = true
-                        )
-                    )
-                    ClassTimerWidget.updateWidget(application)
-
-                    // Notification is best-effort; failure to schedule alarm must never cancel the ongoing session
-                    scheduleClassEndNotificationUseCase?.invoke(
-                        currentStudent.name,
-                        duration.toLong()
-                    )
-
-                    state.value = state.value.copy(
-                        student = updatedStudent,
-                        isLoading = false,
-                        showStartClassDialog = false,
-                        successMessage = application.getString(R.string.student_detail_success_class_started, amountToAdd)
-                    )
-                }
-                is Result.Error -> {
-                    state.value = state.value.copy(
-                        isLoading = false,
-                        errorMessage = application.getString(R.string.student_detail_error_update_balance_failed)
-                    )
-                }
+            val activeSessionResult = getActiveSessionUseCase?.invoke()
+            if (activeSessionResult is Result.Error) {
+                state.value = state.value.copy(
+                    isLoading = false,
+                    errorMessage = application.getString(R.string.student_detail_error_unexpected)
+                )
+                return@launch
             }
+            val ongoingSession = (activeSessionResult as? Result.Success)?.data?.takeIf { it.isOngoing }
+            if (ongoingSession != null) {
+                state.value = state.value.copy(
+                    activeSessionStudentId = ongoingSession.studentId,
+                    activeSessionStudentName = ongoingSession.studentName,
+                    isLoading = false,
+                    showStartClassDialog = false,
+                    errorMessage = application.getString(
+                        R.string.active_session_conflict_message,
+                        ongoingSession.studentName
+                    )
+                )
+                return@launch
+            }
+
+            // Defer billing and lastClassDate updates until 15 min have elapsed
+            // (handled by ClassEndReceiver or stopClass consolidation).
+            val sessionResult = startActiveSessionUseCase?.invoke(
+                ActiveSession(
+                    studentId = currentStudent.id,
+                    studentName = currentStudent.name,
+                    startTimeMillis = System.currentTimeMillis(),
+                    durationMinutes = duration.toLong(),
+                    isOngoing = true,
+                    tutorId = professorId,
+                    isBilled = false
+                )
+            )
+
+            if (sessionResult is Result.Error) {
+                state.value = state.value.copy(
+                    isLoading = false,
+                    errorMessage = application.getString(R.string.student_detail_error_unexpected)
+                )
+                return@launch
+            }
+
+            ClassTimerWidget.updateWidget(application)
+
+            // Notification is best-effort; failure to schedule alarm must never cancel the ongoing session
+            scheduleClassEndNotificationUseCase?.invoke(
+                currentStudent.name,
+                duration.toLong()
+            )
+
+            state.value = state.value.copy(
+                activeSessionStudentId = currentStudent.id,
+                activeSessionStudentName = currentStudent.name,
+                isLoading = false,
+                showStartClassDialog = false,
+                successMessage = application.getString(R.string.student_detail_success_class_started_deferred)
+            )
+        }
+    }
+
+    /** @inheritDoc */
+    override fun stopClass(
+        state: MutableStateFlow<StudentDetailState>,
+        scope: CoroutineScope,
+        onSuccess: () -> Unit
+    ) {
+        scope.launch {
+            state.value = state.value.copy(isLoading = true)
+            val activeSessionResult = getActiveSessionUseCase?.invoke()
+            if (activeSessionResult is Result.Error) {
+                state.value = state.value.copy(
+                    isLoading = false,
+                    errorMessage = application.getString(R.string.student_detail_error_unexpected)
+                )
+                return@launch
+            }
+            val activeSession = (activeSessionResult as? Result.Success)?.data
+            val consolidationResult = consolidateActiveSessionUseCase?.invoke(activeSession)
+                ?: Result.Success(false)
+
+            if (consolidationResult is Result.Error) {
+                state.value = state.value.copy(
+                    isLoading = false,
+                    errorMessage = application.getString(R.string.student_detail_error_update_balance_failed)
+                )
+                return@launch
+            }
+
+            val wasBilled = (consolidationResult as? Result.Success)?.data == true
+            val stopResult = stopActiveSessionUseCase?.invoke()
+            if (stopResult is Result.Error) {
+                state.value = state.value.copy(
+                    isLoading = false,
+                    errorMessage = application.getString(R.string.student_detail_error_unexpected)
+                )
+                return@launch
+            }
+            cancelClassEndNotificationUseCase?.invoke()
+            ClassTimerWidget.updateWidget(application)
+
+            val messageRes = if (wasBilled) {
+                R.string.student_detail_success_class_stopped_billed
+            } else {
+                R.string.student_detail_success_class_stopped_unbilled
+            }
+            state.value = state.value.copy(
+                activeSessionStudentId = null,
+                activeSessionStudentName = null,
+                isLoading = false,
+                successMessage = application.getString(messageRes)
+            )
+            onSuccess()
+        }
+    }
+
+    /** @inheritDoc */
+    override fun refreshActiveSession(
+        state: MutableStateFlow<StudentDetailState>,
+        scope: CoroutineScope
+    ) {
+        scope.launch {
+            val activeSession = getActiveSessionUseCase?.invoke()?.getOrNull()?.takeIf { it.isOngoing }
+            state.value = state.value.copy(
+                activeSessionStudentId = activeSession?.studentId,
+                activeSessionStudentName = activeSession?.studentName
+            )
         }
     }
 

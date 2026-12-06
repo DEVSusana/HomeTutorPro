@@ -92,7 +92,17 @@ sealed class SuePendingAction {
     data class StartClass(
         val studentName: String,
         val studentId: String,
-        val durationMinutes: Int
+        val durationMinutes: Int,
+        val activeConflictStudentName: String? = null,
+        val activeConflictStudentId: String? = null
+    ) : SuePendingAction()
+
+    /**
+     * The user wants to stop the currently ongoing class session.
+     */
+    data class StopClass(
+        val studentName: String,
+        val studentId: String
     ) : SuePendingAction()
 
     /**

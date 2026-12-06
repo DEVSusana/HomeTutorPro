@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.devsusana.hometutorpro.R
+import com.devsusana.hometutorpro.presentation.components.ActiveSessionConflictDialog
 import com.devsusana.hometutorpro.presentation.components.ScheduleExceptionDialog
 import com.devsusana.hometutorpro.presentation.student_detail.components.StartClassDialog
 import com.devsusana.hometutorpro.presentation.components.FeedbackDialog
@@ -35,6 +36,8 @@ import java.util.Locale
 import com.devsusana.hometutorpro.presentation.dashboard.components.DashboardStatCard
 import com.devsusana.hometutorpro.presentation.dashboard.components.NextClassCard
 import com.devsusana.hometutorpro.presentation.dashboard.components.QuickActionButton
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.tooling.preview.Preview
 import com.devsusana.hometutorpro.domain.entities.CalendarOccurrence
@@ -55,7 +58,12 @@ fun DashboardScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshActiveSession()
+    }
+
     var showStartClassDialog by rememberSaveable { mutableStateOf(false) }
+    var showActiveConflictDialog by rememberSaveable { mutableStateOf(false) }
     var selectedStudentForClass by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     var showExtraClassDialog by rememberSaveable { mutableStateOf(false) }
     var studentIdForExtraClass by rememberSaveable { mutableStateOf<String?>(null) }
@@ -80,11 +88,31 @@ fun DashboardScreen(
             onDelete = viewModel::deleteException,
             onStartClass = { studentId, studentName ->
                 selectedStudentForClass = Pair(studentId, studentName)
-                showStartClassDialog = true
+                if (state.activeSessionStudentId != null && state.activeSessionStudentId != studentId) {
+                    showActiveConflictDialog = true
+                } else {
+                    showStartClassDialog = true
+                }
             },
             onAddExtraClass = { studentId ->
                 studentIdForExtraClass = studentId
                 showExtraClassDialog = true
+            },
+            isClassActive = state.activeSessionStudentId == selectedSchedule.student.id,
+            onStopClass = viewModel::stopClass
+        )
+    }
+
+    if (showActiveConflictDialog) {
+        ActiveSessionConflictDialog(
+            activeStudentName = state.activeSessionStudentName ?: "",
+            onConfirmStopAndStart = {
+                showActiveConflictDialog = false
+                viewModel.stopClass { showStartClassDialog = true }
+            },
+            onDismiss = {
+                showActiveConflictDialog = false
+                selectedStudentForClass = null
             }
         )
     }

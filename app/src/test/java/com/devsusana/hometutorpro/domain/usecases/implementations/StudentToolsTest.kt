@@ -352,10 +352,10 @@ class StudentToolsTest {
     }
 
     @Test
-    fun `executeStartClass updates balance and schedules notification`() = runTest {
+    fun `executeStartClass defers billing and schedules notification`() = runTest {
         every { authRepository.currentUser } returns MutableStateFlow(User(uid = "prof-1", email = "test@example.com", displayName = "Professor"))
         coEvery { getStudentByIdUseCase("prof-1", "stu-1") } returns flowOf(fullStudent)
-        coEvery { saveStudentUseCase("prof-1", any()) } returns Result.Success("stu-1")
+        coEvery { startActiveSessionUseCase(any()) } returns Result.Success(Unit)
 
         val action = SuePendingAction.StartClass(
             studentName = "María García",
@@ -366,12 +366,179 @@ class StudentToolsTest {
         val result = studentTools.executeStartClass(action)
 
         assertTrue(result is SueOperationResult.Execute.Success)
-        // 60 minutes of Maria (15.0 per hour) adds 15.0 to her balance (40.0 + 15.0 = 55.0)
-        coVerify { saveStudentUseCase("prof-1", withArg {
-            assertEquals(55.0, it.pendingBalance, 0.001)
-        })}
+        // Billing is deferred until 15 min have elapsed
+        coVerify(exactly = 0) { saveStudentUseCase(any(), any()) }
         coVerify { scheduleClassEndNotificationUseCase("María García", 60L) }
-        coVerify { startActiveSessionUseCase(match { it.studentId == "stu-1" && it.isBilled }) }
+        coVerify { startActiveSessionUseCase(match { it.studentId == "stu-1" && !it.isBilled }) }
+    }
+
+    @Test
+    fun `prepareStartClass returns StopClass when same student already has active session`() = runTest {
+        val getActiveSession: com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase = mockk()
+        val activeSession = com.devsusana.hometutorpro.domain.entities.ActiveSession(
+            studentId = "stu-1",
+            studentName = "María García",
+            startTimeMillis = System.currentTimeMillis(),
+            durationMinutes = 60L,
+            isOngoing = true,
+            tutorId = "prof-1",
+            isBilled = false
+        )
+        coEvery { queryStudentsUseCase.searchByName("María") } returns listOf(mariaDetail)
+        coEvery { getActiveSession() } returns Result.Success(activeSession)
+
+        val toolsWithSession = StudentTools(
+            queryStudentsUseCase = queryStudentsUseCase,
+            registerPaymentUseCase = registerPaymentUseCase,
+            addToBalanceUseCase = addToBalanceUseCase,
+            saveStudentUseCase = saveStudentUseCase,
+            deleteStudentUseCase = deleteStudentUseCase,
+            getStudentByIdUseCase = getStudentByIdUseCase,
+            scheduleClassEndNotificationUseCase = scheduleClassEndNotificationUseCase,
+            authRepository = authRepository,
+            getSharedResourcesUseCase = getSharedResourcesUseCase,
+            agentContextRepository = agentContextRepository,
+            phoneticMatcher = com.devsusana.hometutorpro.domain.usecases.implementations.sue.SpanishPhoneticMatcher(),
+            startActiveSessionUseCase = startActiveSessionUseCase,
+            getActiveSessionUseCase = getActiveSession
+        )
+
+        val result = toolsWithSession.prepareStartClass("María", 45)
+
+        assertTrue(result is SueOperationResult.Prepare.Success)
+        val action = (result as SueOperationResult.Prepare.Success).action as SuePendingAction.StopClass
+        assertEquals("stu-1", action.studentId)
+        assertEquals("María García", action.studentName)
+    }
+
+    @Test
+    fun `prepareStartClass sets activeConflictStudentName when different student is active`() = runTest {
+        val getActiveSession: com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase = mockk()
+        val otherSession = com.devsusana.hometutorpro.domain.entities.ActiveSession(
+            studentId = "stu-other",
+            studentName = "Pablo López",
+            startTimeMillis = System.currentTimeMillis(),
+            durationMinutes = 60L,
+            isOngoing = true,
+            tutorId = "prof-1",
+            isBilled = false
+        )
+        coEvery { queryStudentsUseCase.searchByName("María") } returns listOf(mariaDetail)
+        coEvery { getActiveSession() } returns Result.Success(otherSession)
+
+        val toolsWithSession = StudentTools(
+            queryStudentsUseCase = queryStudentsUseCase,
+            registerPaymentUseCase = registerPaymentUseCase,
+            addToBalanceUseCase = addToBalanceUseCase,
+            saveStudentUseCase = saveStudentUseCase,
+            deleteStudentUseCase = deleteStudentUseCase,
+            getStudentByIdUseCase = getStudentByIdUseCase,
+            scheduleClassEndNotificationUseCase = scheduleClassEndNotificationUseCase,
+            authRepository = authRepository,
+            getSharedResourcesUseCase = getSharedResourcesUseCase,
+            agentContextRepository = agentContextRepository,
+            phoneticMatcher = com.devsusana.hometutorpro.domain.usecases.implementations.sue.SpanishPhoneticMatcher(),
+            startActiveSessionUseCase = startActiveSessionUseCase,
+            getActiveSessionUseCase = getActiveSession
+        )
+
+        val result = toolsWithSession.prepareStartClass("María", 45)
+
+        assertTrue(result is SueOperationResult.Prepare.Success)
+        val action = (result as SueOperationResult.Prepare.Success).action as SuePendingAction.StartClass
+        assertEquals("Pablo López", action.activeConflictStudentName)
+        assertEquals("stu-1", action.studentId)
+    }
+
+    @Test
+    fun `executeStartClass aborts if an unconfirmed conflicting session started after preparation`() = runTest {
+        val getActiveSession: com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase = mockk()
+        val newlyStartedSession = com.devsusana.hometutorpro.domain.entities.ActiveSession(
+            studentId = "stu-other",
+            studentName = "Pablo López",
+            startTimeMillis = System.currentTimeMillis(),
+            durationMinutes = 60L,
+            isOngoing = true,
+            tutorId = "prof-1",
+            isBilled = false
+        )
+        every { authRepository.currentUser } returns MutableStateFlow(User(uid = "prof-1", email = "test@example.com", displayName = "Professor"))
+        coEvery { getStudentByIdUseCase("prof-1", "stu-1") } returns flowOf(fullStudent)
+        coEvery { getActiveSession() } returns Result.Success(newlyStartedSession)
+
+        val toolsWithSession = StudentTools(
+            queryStudentsUseCase = queryStudentsUseCase,
+            registerPaymentUseCase = registerPaymentUseCase,
+            addToBalanceUseCase = addToBalanceUseCase,
+            saveStudentUseCase = saveStudentUseCase,
+            deleteStudentUseCase = deleteStudentUseCase,
+            getStudentByIdUseCase = getStudentByIdUseCase,
+            scheduleClassEndNotificationUseCase = scheduleClassEndNotificationUseCase,
+            authRepository = authRepository,
+            getSharedResourcesUseCase = getSharedResourcesUseCase,
+            agentContextRepository = agentContextRepository,
+            phoneticMatcher = com.devsusana.hometutorpro.domain.usecases.implementations.sue.SpanishPhoneticMatcher(),
+            startActiveSessionUseCase = startActiveSessionUseCase,
+            getActiveSessionUseCase = getActiveSession
+        )
+
+        val unconfirmedAction = SuePendingAction.StartClass(
+            studentName = "María García",
+            studentId = "stu-1",
+            durationMinutes = 60,
+            activeConflictStudentName = null
+        )
+
+        val result = toolsWithSession.executeStartClass(unconfirmedAction)
+
+        assertTrue(result is SueOperationResult.Execute.Error)
+        coVerify(exactly = 0) { startActiveSessionUseCase(any()) }
+    }
+
+    @Test
+    fun `executeStartClass aborts if active session changed from student A to student B before confirm`() = runTest {
+        val getActiveSession: com.devsusana.hometutorpro.domain.usecases.IGetActiveSessionUseCase = mockk()
+        val sessionB = com.devsusana.hometutorpro.domain.entities.ActiveSession(
+            studentId = "stu-B",
+            studentName = "Carlos Ruiz",
+            startTimeMillis = System.currentTimeMillis(),
+            durationMinutes = 60L,
+            isOngoing = true,
+            tutorId = "prof-1",
+            isBilled = false
+        )
+        every { authRepository.currentUser } returns MutableStateFlow(User(uid = "prof-1", email = "test@example.com", displayName = "Professor"))
+        coEvery { getStudentByIdUseCase("prof-1", "stu-1") } returns flowOf(fullStudent)
+        coEvery { getActiveSession() } returns Result.Success(sessionB)
+
+        val toolsWithSession = StudentTools(
+            queryStudentsUseCase = queryStudentsUseCase,
+            registerPaymentUseCase = registerPaymentUseCase,
+            addToBalanceUseCase = addToBalanceUseCase,
+            saveStudentUseCase = saveStudentUseCase,
+            deleteStudentUseCase = deleteStudentUseCase,
+            getStudentByIdUseCase = getStudentByIdUseCase,
+            scheduleClassEndNotificationUseCase = scheduleClassEndNotificationUseCase,
+            authRepository = authRepository,
+            getSharedResourcesUseCase = getSharedResourcesUseCase,
+            agentContextRepository = agentContextRepository,
+            phoneticMatcher = com.devsusana.hometutorpro.domain.usecases.implementations.sue.SpanishPhoneticMatcher(),
+            startActiveSessionUseCase = startActiveSessionUseCase,
+            getActiveSessionUseCase = getActiveSession
+        )
+
+        val confirmedForStudentA = SuePendingAction.StartClass(
+            studentName = "María García",
+            studentId = "stu-1",
+            durationMinutes = 60,
+            activeConflictStudentName = "Pablo López",
+            activeConflictStudentId = "stu-A"
+        )
+
+        val result = toolsWithSession.executeStartClass(confirmedForStudentA)
+
+        assertTrue(result is SueOperationResult.Execute.Error)
+        coVerify(exactly = 0) { startActiveSessionUseCase(any()) }
     }
 
     // ──────────────────────────────────────────────────────────────────────────
