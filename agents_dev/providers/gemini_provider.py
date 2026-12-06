@@ -203,4 +203,17 @@ class GeminiProvider(BaseLLMProvider):
             except Exception:
                 pass
 
-        return LLMResponse(content=text_content.strip(), tool_calls=tool_calls, raw=raw_content)
+        usage = getattr(response, "usage_metadata", None)
+        input_tokens = int(getattr(usage, "prompt_token_count", 0) or 0) if usage else 0
+        output_tokens = int(getattr(usage, "candidates_token_count", 0) or 0) if usage else 0
+        cached_tokens = int(getattr(usage, "cached_content_token_count", 0) or 0) if usage else 0
+
+        return LLMResponse(
+            content=text_content.strip(),
+            tool_calls=tool_calls,
+            raw=raw_content,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            cached_tokens=cached_tokens,
+            model=getattr(self, "model", ""),
+        )

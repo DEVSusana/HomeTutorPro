@@ -134,4 +134,16 @@ class AnthropicProvider(BaseLLMProvider):
                     )
                 )
 
-        return LLMResponse(content=text_content.strip(), tool_calls=tool_calls)
+        usage = getattr(response, "usage", None)
+        input_tokens = int(getattr(usage, "input_tokens", 0) or 0) if usage else 0
+        output_tokens = int(getattr(usage, "output_tokens", 0) or 0) if usage else 0
+        cached_tokens = int(getattr(usage, "cache_read_input_tokens", 0) or 0) if usage else 0
+
+        return LLMResponse(
+            content=text_content.strip(),
+            tool_calls=tool_calls,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            cached_tokens=cached_tokens,
+            model=getattr(self, "model", ""),
+        )
