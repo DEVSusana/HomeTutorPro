@@ -67,7 +67,7 @@ flowchart TB
 * **Unit Economics de la AI Factory:** La métrica reina no es "el precio por millón de tokens", sino el **Coste por Spec Aprobada y Mergeada** (*Cost per Approved Spec*). Un modelo muy barato que falla 3 veces en 25 iteraciones sale más caro que un modelo mejor que acierta a la primera en 6.
 * **Model Routing:** Asignar el modelo según el riesgo de la estación:
   * *Builder / Exploración:* tier rápido/económico (`gemini-3.1-flash-lite`, `haiku`).
-  * *BlindReviewer / Arquitectura compleja:* tier de mayor razonamiento (`gemini-2.5-pro`, `sonnet`).
+  * *BlindReviewer / Arquitectura compleja:* tier de mayor razonamiento (`gemini-3.8-flash`, `sonnet`).
 * **Run Ledger (`runs.jsonl`):** Registro por ejecución de tokens, *Cache Hit Rate*, coste estimado, duración y resultado (`approved`, `rejected`, `blind_review_failed`).
 * **El Flywheel:** Cada vez que tú o el `BlindReviewer` detectáis un fallo recurrente, se convierte en una nueva regla en `.agents/rules/`, un chequeo determinista o un nuevo caso en `evals/` para que la fábrica no repita el error.
 * Guía dedicada de FinOps: [`FINOPS_Y_OBSERVABILIDAD_IA.md`](./FINOPS_Y_OBSERVABILIDAD_IA.md).
