@@ -128,11 +128,17 @@ ai-factory init --repo /ruta/al/repo --stack android   # o web | generic
 # Ejecutar 1 spec en worktree aislado con ModelRouter + BlindReviewer + FinOps
 ai-factory run --repo /ruta/al/repo --spec specs/mi_feature.md
 
+# Descomponer 1 Blueprint en N specs disjuntas (y con --execute lanzar el Swarm)
+ai-factory blueprint --repo /ruta/al/repo --blueprint specs/mi_blueprint.md [--execute --workers 2]
+
+# Ejecutar varias specs disjuntas en paralelo (cada una en su git worktree)
+ai-factory swarm --repo /ruta/al/repo --specs specs/a.md specs/b.md --workers 2
+
 # Ver resumen FinOps acumulado de un proyecto
 ai-factory ledger --repo /ruta/al/repo
 
-# Validar las compuertas del arnés (0 costes de LLM)
-ai-factory eval
+# Validar las compuertas del arnés (0 costes de LLM por defecto, o --live contra modelo real)
+ai-factory eval [--live --provider gemini]
 
 # Arrancar servidor MCP por stdio (para clientes IDE)
 ai-factory mcp
