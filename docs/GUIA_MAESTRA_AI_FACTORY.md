@@ -1,116 +1,159 @@
-# Guía Maestra: Tu AI Factory (De Cero a Experta)
+# Guía Maestra de AI Factories: De Cero a Experta
 
-> Documentación completa de referencia sobre qué hace tu **AI Factory** (`/Users/susanacordobaserrano/ai-factory`), cómo trabaja por dentro, qué necesita en cada proyecto, qué comandos usar y cuándo merece la pena aplicarla frente al trabajo interactivo en el IDE.
-
----
-
-## 1. Visión general: ¿Qué es cada pieza?
-
-Para no mezclar conceptos, distingue siempre estas **3 capas**:
-
-| Pieza | Qué es | Dónde vive | Cuándo se usa |
-| :--- | :--- | :--- | :--- |
-| **Contrato del Proyecto** | Reglas y especificaciones (`AGENTS.md`, `.agents/rules/`, `BUSINESS_RULES.md`, `.agents/factory.json`, `specs/`) | Dentro de cada repo (`HomeTutorPro`, `devsusana-portfolio`, futuras apps) | **Siempre** (lo lee tanto Antigravity como `ai-factory`). |
-| **Motor Autónomo (`ai-factory`)** | CLI y paquete Python desacoplado que ejecuta `worktree → Builder → BlindReviewer → PR` | `/Users/susanacordobaserrano/ai-factory` | Cuando quieres ejecutar *specs* cerradas en lote/background vía API Key o auditar métricas FinOps. |
-| **IDE / ADE (Antigravity)** | Tu entorno interactivo principal con chat, subagentes y terminal | Tu IDE | Tu **día a día** para diseñar, explorar, refactorizar y desarrollar features paso a paso. |
+> Manual técnico completo sobre ingeniería de arneses, plataformas agénticas estilo industria (Uber / Stripe / Shopify) y tu implementación real en **`ai-factory`** (`/Users/susanacordobaserrano/ai-factory`), **`HomeTutorPro`** y **`devsusana-portfolio`**.
 
 ---
 
-## 2. Cómo trabaja `ai-factory` por dentro
+## 1. Hype vs. Realidad (Criterio de Staff Engineer)
+
+* **El hype:** *"Pulsa un botón y la IA crea y despliega una app entera sin supervisión mientras duermes."* En producción real eso no existe: sin contratos, aislamiento y verificación determinista, un agente genera deuda técnica exponencial.
+* **La realidad industrial:** Una **AI Factory** no es un chat que escribe código; es una **línea de montaje automatizada** donde:
+  1. Las entradas son **especificaciones cerradas** (o *Blueprints* descompuestos en *specs*).
+  2. La ejecución ocurre en **entornos aislados y paralelos** (`git worktree` / contenedores).
+  3. Las compuertas de calidad son **deterministas primero** (compilador, linters, tests) y **ciegas después** (`BlindReviewer` sin sesgo de confirmación).
+  4. Todo queda medido en **telemetría FinOps y Evals** para que el sistema mejore cada semana (*Compounding Engineering*).
+
+---
+
+## 2. Las 6 Capas de una AI Factory Profesional
 
 ```mermaid
-flowchart LR
-    Spec["specs/mi_feature.md"] --> Config["Lee .agents/factory.json"]
-    Config --> WT["Crea git worktree aislado"]
-    WT --> Builder["Builder (ModelRouter: tier rápido)<br/>AGENTS.md cacheable + JIT rules + Scope Guard"]
-    Builder --> Verify["Compila / Testea<br/>(build_cmd & test_cmd)"]
-    Verify --> Blind["BlindReviewer (ModelRouter: tier pro)<br/>Contexto limpio sobre git diff"]
-    Blind -- "FAIL" --> Builder
-    Blind -- "PASS" --> Ledger["Guarda FinOps en .agents/.telemetry/runs.jsonl"]
-    Ledger --> PR["Aprobación / GitHub PR"]
+flowchart TB
+    L1["Capa 1: Context Engineering<br/>AGENTS.md cacheable + JIT .agents/rules/"]
+    L2["Capa 2: Contratos & Blueprints<br/>Spec cerrada o Blueprint -> N sub-specs disjuntas"]
+    L3["Capa 3: Aislamiento & Paralelismo<br/>git worktree por spec + Swarm paralelo"]
+    L4["Capa 4: Motor ReAct & Tool Engineering<br/>patch_file quirúrgico + Scope Guard en escritura + Circuit Breakers"]
+    L5["Capa 5: Verificación Independiente & Evals<br/>Build/Test determinista + BlindReviewer + Eval Harness"]
+    L6["Capa 6: Observabilidad, FinOps & Flywheel<br/>ModelRouter + RunLedger (runs.jsonl) + aprendizaje continuo"]
+
+    L1 --> L2 --> L3 --> L4 --> L5 --> L6
+    L6 -. "Nuevas reglas / nuevos casos de Eval" .-> L1
 ```
 
-### Los 6 mecanismos clave que incorpora tu fábrica
-1. **Prefijo cacheable + *Just-in-Time (JIT) Context*:**
-   * `AGENTS.md` raíz es corto y estable (~50 líneas) para que los proveedores cacheen el inicio del `system_prompt` (descuento de 75–90% en tokens de entrada).
-   * `.agents/rules/*.md` se inyectan **solo cuando la *spec* toca esa capa** (según el mapa `jit_rules` de `.agents/factory.json`), evitando ruido (*Lost in the Middle*).
-2. **Bloqueo de *Scope* en tiempo de escritura:**
-   * `system_tools.py` lee `## 2. Alcance (Scope)` de la *spec* y rechaza al instante (`SCOPE VIOLATION`) cualquier `patch_file` o `write_new_file` fuera de los archivos permitidos.
-3. **Blind Reviewer (Verificación sin sesgo):**
-   * Se lanza en un contexto limpio, sin herramientas de edición y sin el historial del Builder. Solo recibe la *spec*, el `git diff` real y la salida de los comandos de verificación.
-4. **Model Routing (FinOps por rol):**
-   * `ModelRouter` asigna por defecto un modelo rápido/económico al **Builder** (`gemini-3.1-flash-lite`) y uno más potente al **BlindReviewer** (`gemini-2.5-pro`).
-5. **Observabilidad y FinOps (`RunLedger`):**
-   * Cada ejecución registra `input_tokens`, `output_tokens`, `cached_tokens`, *Cache Hit Rate*, coste estimado en USD, iteraciones, duración y resultado en `<repo>/.agents/.telemetry/runs.jsonl`.
-   * Guía detallada: [`FINOPS_Y_OBSERVABILIDAD_IA.md`](./FINOPS_Y_OBSERVABILIDAD_IA.md).
-6. **Evals deterministas:**
-   * `eval_harness.py` valida que las compuertas del `BlindReviewer` (bloqueo de *Scope*, fallos de build, diff vacío) funcionen al 100% ante cualquier cambio en la fábrica.
+### Capa 1: Context Engineering (Señal vs. Ruido)
+* **El problema (*Lost in the Middle*):** Cuanto más largo es un `system_prompt`, peor atiende el modelo a las reglas del medio y más caro sale cada turno del bucle ReAct.
+* **Solución en 2 niveles:**
+  1. **Prefijo estable (*Prompt Caching*):** Un `AGENTS.md` raíz corto (~50 líneas) e inmutable al principio del prompt. Los proveedores (Gemini, Claude) cachean ese prefijo con descuentos del 75–90% en tokens de entrada.
+  2. ***Just-in-Time (JIT) Context*:** Reglas detalladas fuera del código fuente (en `.agents/rules/`), cargadas **al final** del prompt y **solo** cuando la *spec* toca esa capa (`domain/` vs. `presentation/` vs. `ui_kobweb.md`).
+
+### Capa 2: Contratos, *Specs* y *Blueprints* (Multi-Gremio / Marca Blanca)
+* **Spec unitaria (`specs/*.md`):** Contrato verificable con 4 bloques obligatorios: *Objetivo*, *Alcance (Scope: qué archivos se pueden tocar y cuáles están PROHIBIDOS)*, *Requisitos/Reglas de negocio*, *Criterios de aceptación (Given/When/Then)* y *Comandos de verificación*.
+* **Blueprint (el salto de escala):** Cuando tienes un objetivo grande —como lanzar una variante **marca blanca** de `HomeTutorPro` para **Fisioterapeutas**— un *Planner/Decomposer* parte 1 Blueprint en **N *specs* con propiedad disjunta de archivos** (*disjoint file ownership*) para que varios workers puedan trabajar en paralelo sin conflictos de merge.
+* **Regla de oro para Marca Blanca:** Lo repetitivo y estructurado (colores, iconos, `applicationId`, strings base) se resuelve de forma **determinista** con **Gradle Product Flavors** (0 tokens, 0 errores). La **AI Factory** entra donde sí hay lógica, flujos, tests o copy nuevo específico de cada gremio.
+
+### Capa 3: Aislamiento y Paralelismo (`git worktree` + `Swarm`)
+* Un `git worktree` crea una carpeta física aparte para otra rama compartiendo el mismo `.git` (sin clonar ni hacer `git stash`).
+* Un **Swarm** lanza **N workers en paralelo**, cada uno en su propio `worktree` (`Repo-wt-slug-1`, `Repo-wt-slug-2`), ejecutando su propio ciclo `Builder → Build/Test → BlindReviewer`.
+* **Por qué es vital el Scope disjunto:** Si Worker 1 y Worker 2 modifican el mismo archivo, al hacer merge tendrás conflictos. Un buen orquestador asigna *scopes* separados por worker.
+
+### Capa 4: Motor ReAct, *Tool Engineering* y Determinismo
+* **Bucle ReAct (*Reason → Act → Observe*):** El modelo razona, invoca una herramienta (`read_file`, `patch_file`, `run_command`), lee el resultado real y decide el siguiente paso hasta terminar o alcanzar `max_iterations`.
+* **Regla de oro:** *Todo lo que pueda comprobarse con código determinista, NO se le pide a un LLM.* Un compilador, un linter o un script de métricas cuesta 0 tokens y acierta el 100% de las veces.
+* **Hard Scope Enforcement (en tiempo de escritura):** En lugar de esperar al final para descubrir que el agente tocó archivos prohibidos, `system_tools.py` bloquea `patch_file` y `write_new_file` al instante (`SCOPE VIOLATION`) si la ruta sale del *Scope* de la *spec*.
+* **Circuit Breakers:** Límites duros de iteraciones (`max_iterations`), de subagentes (`max_subagents`) y `ask_human` ante ambigüedades.
+
+### Capa 5: Verificación Independiente y *Evals*
+* **Sesgo de confirmación:** Si el mismo agente que escribió el código lo aprueba en el mismo historial, tiende a validar sus propios errores.
+* **Blind Reviewer:** Un agente independiente en **contexto 100% limpio**, sin herramientas de edición y sin historial del Builder. Solo recibe:
+  1. La *spec* original.
+  2. El resultado real de los comandos deterministas (`./gradlew test`, `./gradlew kobwebExport`).
+  3. El `git diff` real del `worktree`.
+* **Unit Tests vs. Evals del Arnés (diferencia clave de entrevista):**
+  * Los **Unit Tests** de Android prueban que *tu app* funciona.
+  * Los **Evals** (`eval_harness.py`) prueban que *tu fábrica* funciona: ejecutan tareas congeladas de referencia para medir `pass@1`, iteraciones y coste cuando cambias de modelo o editas `AGENTS.md`.
+  * *Evals deterministas/mockeados* (coste \$0, validan la lógica del arnés en CI) vs. *Live Evals* (llaman a un LLM real sobre snapshots reales para medir calidad del modelo).
+
+### Capa 6: Observabilidad, FinOps y *Compounding Engineering*
+* **Unit Economics de la AI Factory:** La métrica reina no es "el precio por millón de tokens", sino el **Coste por Spec Aprobada y Mergeada** (*Cost per Approved Spec*). Un modelo muy barato que falla 3 veces en 25 iteraciones sale más caro que un modelo mejor que acierta a la primera en 6.
+* **Model Routing:** Asignar el modelo según el riesgo de la estación:
+  * *Builder / Exploración:* tier rápido/económico (`gemini-3.1-flash-lite`, `haiku`).
+  * *BlindReviewer / Arquitectura compleja:* tier de mayor razonamiento (`gemini-2.5-pro`, `sonnet`).
+* **Run Ledger (`runs.jsonl`):** Registro por ejecución de tokens, *Cache Hit Rate*, coste estimado, duración y resultado (`approved`, `rejected`, `blind_review_failed`).
+* **El Flywheel:** Cada vez que tú o el `BlindReviewer` detectáis un fallo recurrente, se convierte en una nueva regla en `.agents/rules/`, un chequeo determinista o un nuevo caso en `evals/` para que la fábrica no repita el error.
+* Guía dedicada de FinOps: [`FINOPS_Y_OBSERVABILIDAD_IA.md`](./FINOPS_Y_OBSERVABILIDAD_IA.md).
 
 ---
 
-## 3. Qué necesita para funcionar
+## 3. Walkthrough Completo: Ejemplo Real de Principio a Fin
 
-### Requisitos en tu máquina
-* **Entorno Python de la fábrica:** `/Users/susanacordobaserrano/ai-factory/.venv` (con `ai-factory` instalado en modo editable).
-* **API Key** (solo necesaria para `ai-factory run` con llamadas reales a LLM):
-  ```bash
-  export GEMINI_API_KEY="tu-api-key"
-  # Opcional si usas Claude:
-  export ANTHROPIC_API_KEY="tu-api-key"
-  # Opcional para sobreescribir modelos por rol:
-  export AI_FACTORY_BUILDER_MODEL="gemini-3.1-flash-lite"
-  export AI_FACTORY_REVIEWER_MODEL="gemini-2.5-pro"
-  ```
+Imagina que quieres añadir una regla de negocio en `HomeTutorPro` (por ejemplo: *"No permitir programar clases en domingo salvo flag explícito"*):
 
-### Requisitos dentro de cada proyecto destino
-1. `AGENTS.md` raíz compacto.
-2. `.agents/rules/*.md` (reglas modulares por capa/tecnología).
-3. `.agents/factory.json` con la persona, comandos de build/test y mapa `jit_rules`.
+1. **Contrato del proyecto (`.agents/factory.json`):**
+   ```json
+   {
+     "name": "HomeTutorPro",
+     "persona": "Senior Android Staff Engineer",
+     "build_cmd": "./gradlew compileDebugKotlin",
+     "test_cmd": "./gradlew test",
+     "jit_rules": {
+       "domain/": [".agents/rules/domain.md", "BUSINESS_RULES.md"],
+       "presentation/": [".agents/rules/presentation.md"]
+     },
+     "worktree_base_branch": "develop"
+   }
+   ```
+2. **Spec cerrada (`specs/no_sunday_classes.md`):**
+   * **Alcance permitido:** `domain/usecases/ScheduleClassUseCase.kt` y `app/src/test/.../ScheduleClassUseCaseTest.kt`.
+   * **PROHIBIDO:** `data/`, `presentation/`, `AGENTS.md`.
+   * **Comandos de verificación:** `./gradlew testDebugUnitTest --tests "*ScheduleClassUseCaseTest"`.
+3. **Ejecución en `ai-factory`:**
+   * `FeatureOrchestrator` crea `../HomeTutorPro-wt-no-sunday-classes` desde `develop`.
+   * `AgenticEngine` carga `AGENTS.md` (prefijo cacheado) + `.agents/rules/domain.md` + `BUSINESS_RULES.md` (JIT), ignorando reglas de Compose o Room.
+   * Si el Builder intenta editar `HomeScreen.kt`, `system_tools.py` lo frena al instante: `SCOPE VIOLATION`.
+   * El Builder edita el UseCase + test con `patch_file` y ejecuta `./gradlew testDebugUnitTest`.
+4. **Blind Review:**
+   * `BlindReviewer` (en modelo `pro`, sin historial del Builder) verifica Scope, ejecuta el comando de test de la spec y lee el `git diff`. Devuelve `VERDICT: PASS`.
+5. **Salida FinOps (`HomeTutorPro/.agents/.telemetry/runs.jsonl`):**
+   ```text
+   📊 FinOps [HomeTutorPro | approved] | iters=5 | tools=7 | tokens=11400in/980out (cache 72.0%) | ~$0.0009 | 14.2s
+   ```
 
 ---
 
-## 4. Comandos a usar: dónde y cuándo
+## 4. Qué vive dónde y cómo se usa en tu máquina
 
-Ejecuta los comandos usando el binario del entorno de `ai-factory` (o añádelo a tu `PATH`):
-
-```bash
-ALIAS_FACTORY="/Users/susanacordobaserrano/ai-factory/.venv/bin/ai-factory"
-```
-
-| Comando | Qué hace | Cuándo usarlo |
+| Repositorio | Ruta | Qué contiene |
 | :--- | :--- | :--- |
-| `ai-factory init --repo <ruta> --stack android\|web\|generic` | Crea `.agents/factory.json` base | Una sola vez al dar de alta un proyecto nuevo (o un nuevo gremio marca blanca). |
-| `ai-factory run --repo <ruta> --spec specs/x.md` | Crea `worktree`, ejecuta Builder + BlindReviewer y registra FinOps | Cuando tienes una *spec* cerrada y quieres que el agente trabaje aislado de principio a fin. |
-| `... --no-worktree --auto --pr` | Flags opcionales de `run` | `--no-worktree`: trabaja en la rama actual. `--auto`: sin preguntas interactivas. `--pr`: abre PR con `gh`. |
-| `ai-factory ledger --repo <ruta>` | Muestra resumen de ejecuciones, tasa de aprobación, tokens y coste | Para revisar tus métricas FinOps de un proyecto. |
-| `ai-factory eval` | Corre la suite de evaluación determinista de `ai-factory` | Después de modificar reglas o lógica de `ai-factory` para asegurar 0 regresiones. |
-| `ai-factory mcp` | Arranca el servidor MCP por `stdio` (`factory_get_config`, `factory_select_jit_rules`, `factory_check_scope`, `factory_ledger_summary`) | Solo si quieres conectar `ai-factory` como servidor MCP en un cliente IDE. |
+| **Motor compartido** | `/Users/susanacordobaserrano/ai-factory` | CLI (`ai-factory`), `ProjectConfig`, `AgenticEngine`, `BlindReviewer`, `FeatureOrchestrator`, `ModelRouter`, `RunLedger`, `EvalHarness`, `mcp_server`. |
+| **App Android** | `/Users/susanacordobaserrano/AndroidStudioProjects/HomeTutorPro` | `AGENTS.md`, `BUSINESS_RULES.md`, `.agents/rules/`, `.agents/factory.json`, `specs/`, `agents_dev/` (laboratorio original). |
+| **Portfolio Web** | `/Users/susanacordobaserrano/devsusana-portfolio` | `AGENTS.md`, `.agents/rules/`, `.agents/factory.json`, `specs/`, `agents_web/`. |
 
----
+### Comandos de `ai-factory`
+Binario instalado: `/Users/susanacordobaserrano/ai-factory/.venv/bin/ai-factory`
 
-## 5. Git Worktrees: qué son, comandos y cuándo usarlos
-
-Un **git worktree** permite tener **varias ramas abiertas en carpetas físicas distintas al mismo tiempo**, compartiendo un único historial `.git` (sin clonar el repo ni hacer `git stash`).
-
-### ¿Cuándo compensa usarlos?
-* **Urgencia en medio de una feature:** Tienes cambios a medias en `HomeTutorPro/` y necesitas arreglar un bug en `main`/`develop` sin tocar tu carpeta ni perder el estado de Android Studio.
-* **Paralelismo:** Un agente trabaja en `HomeTutorPro-wt-feat-a` mientras tú sigues en `HomeTutorPro/`.
-
-### Comandos manuales rápidos
 ```bash
-# Crear un worktree nuevo con rama propia desde develop
-git worktree add -b fix/urgente ../HomeTutorPro-wt-urgente develop
+# Inicializar contrato .agents/factory.json en un repo nuevo
+ai-factory init --repo /ruta/al/repo --stack android   # o web | generic
 
-# Listar worktrees activos
-git worktree list
+# Ejecutar 1 spec en worktree aislado con ModelRouter + BlindReviewer + FinOps
+ai-factory run --repo /ruta/al/repo --spec specs/mi_feature.md
 
-# Borrar el worktree cuando ya hayas mergeado la rama
-git worktree remove ../HomeTutorPro-wt-urgente
+# Ver resumen FinOps acumulado de un proyecto
+ai-factory ledger --repo /ruta/al/repo
+
+# Validar las compuertas del arnés (0 costes de LLM)
+ai-factory eval
+
+# Arrancar servidor MCP por stdio (para clientes IDE)
+ai-factory mcp
 ```
 
+### ¿Cómo practicar sin gastar dinero?
+1. **`ai-factory eval` y tests unitarios:** Cuestan **\$0** (usamocks deterministas para probar el arnés, el *Scope Guard*, el *Model Router* y el *Ledger*).
+2. **En tu día a día:** Usa **Antigravity** (con tus `AGENTS.md` + `.agents/rules/` que ya están optimizados) sin gastar tu API Key externa.
+3. **Pruebas puntuales reales:** Usa `gemini-3.1-flash-lite` con *specs* pequeñas y acotadas; una ejecución de 5–6 turnos suele costar fracciones de céntimo (`~$0.001`).
+
 ---
 
-## 6. Regla práctica: ¿Cuándo usar Antigravity vs. `ai-factory`?
+## 5. Preguntas típicas de entrevista técnica (y cómo responderlas)
 
-* **Usa Antigravity (sin `ai-factory` CLI):** En tu desarrollo diario interactivo, diseño de arquitectura, debugging difícil o pantallas nuevas donde quieres dialogar e iterar rápido.
-* **Usa `ai-factory` (o `CI/CD`):** Para tareas repetitivas/en lote con *specs* muy cerradas, ejecuciones headless, experimentos FinOps/Evals o futuras variantes **marca blanca**.
+* **¿Cuál es la diferencia entre Prompt Caching y Just-in-Time Context?**
+  * *Caching* deja un bloque pequeño e inmutable al principio del prompt para abaratar llamadas repetidas. *JIT* inyecta al final solo las reglas relevantes de la capa afectada para reducir ruido y *Lost in the Middle*.
+* **¿Por qué separar Builder y Blind Reviewer?**
+  * Para eliminar el sesgo de confirmación del mismo historial de conversación. El revisor solo ve *spec*, `git diff` y salida real de tests/compilación.
+* **¿Por qué `git worktree` en lugar de cambiar de rama?**
+  * Porque permite paralelismo real en disco sin `git stash`, sin colisiones de compilación ni mezclar diffs de tareas distintas.
+* **¿Qué diferencia hay entre Unit Tests y Evals en sistemas agénticos?**
+  * Los unit tests verifican el código del producto; los evals miden la tasa de éxito, iteraciones y coste del propio arnés/agente frente a cambios de prompt o modelo.
+* **¿Qué es AI FinOps?**
+  * Medir y optimizar el *Coste por Spec Aprobada* combinando *Caching*, *JIT*, determinismo antes que LLM, *Model Routing* y *Evals*.
