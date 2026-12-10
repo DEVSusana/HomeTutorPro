@@ -21,6 +21,7 @@ agents_dev/skills/config.py
 # Entorno virtual y reportes
 agents_dev/.venv_agente/
 agents_dev/.telemetry/
+.agents/.telemetry/
 agents_dev/skills/project_reports.txt
 agents_dev/skills/PENDING_TASKS.md
 

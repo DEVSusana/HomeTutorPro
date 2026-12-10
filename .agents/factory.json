@@ -13,5 +13,9 @@
     "test/": [".agents/rules/testing.md"]
   },
   "default_rules": ["BUSINESS_RULES.md"],
-  "worktree_base_branch": "develop"
+  "review_rules": [
+    "Flag Android/AndroidX imports in domain/, GlobalScope usage, hardcoded secrets, or missing unit tests for new logic."
+  ],
+  "worktree_base_branch": "develop",
+  "worktree_copy_files": ["local.properties", "app/google-services.json"]
 }

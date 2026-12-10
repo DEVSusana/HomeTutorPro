@@ -52,7 +52,7 @@ def cmd_create(args: argparse.Namespace) -> int:
         print(f"Copied local:   {', '.join(copied)}")
     print("\nNext steps inside the worktree:")
     print(f"  cd {wt_path}")
-    print("  python3 -m agents_dev run --spec specs/<tu_spec>.md")
+    print("  ai-factory run --repo . --spec specs/<tu_spec>.md")
     return 0
 
 
