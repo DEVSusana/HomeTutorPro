@@ -47,4 +47,4 @@ Load ONLY the rule file(s) relevant to the layer you are modifying:
 | Presentation (`presentation/`) | [.agents/rules/presentation.md](.agents/rules/presentation.md) |
 | Tests (`test/`, `androidTest/`) | [.agents/rules/testing.md](.agents/rules/testing.md) |
 
-* **AI Factory Contract:** [.agents/factory.json](.agents/factory.json) (executed via `ai-factory`; see [docs/GUIA_MAESTRA_BUCLE_AGENTICO.md](docs/GUIA_MAESTRA_BUCLE_AGENTICO.md)).
+* **AI Factory Contract:** [.agents/factory.json](.agents/factory.json) (executed externally via `ai-factory`).
