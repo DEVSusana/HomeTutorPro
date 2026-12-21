@@ -112,7 +112,7 @@ object DatabaseMigrations {
             
             database.execSQL("""
                 INSERT INTO schedule_exceptions (id, cloudId, studentId, originalScheduleId, exceptionDate, reason, isCancelled, newStartTime, newEndTime, newDayOfWeek, syncStatus, lastModifiedTimestamp, pendingDelete)
-                SELECT id, cloudId, studentId, originalScheduleId, exceptionDate, reason, isCancelled, newStartTime, newEndTime, newDayOfWeek,
+                SELECT id, cloudId, studentId, originalScheduleId, exceptionDate, reason, isCancelled, newStartTime, newEndTime,
                 CASE newDayOfWeek 
                     WHEN 'MONDAY' THEN 1 
                     WHEN 'TUESDAY' THEN 2 
@@ -260,6 +260,34 @@ object DatabaseMigrations {
             database.execSQL("CREATE INDEX IF NOT EXISTS `index_transaction_logs_studentId` ON `transaction_logs` (`studentId`)")
             database.execSQL("CREATE INDEX IF NOT EXISTS `index_transaction_logs_professorId` ON `transaction_logs` (`professorId`)")
             database.execSQL("CREATE INDEX IF NOT EXISTS `index_transaction_logs_timestamp` ON `transaction_logs` (`timestamp`)")
+
+            // 3. Idempotently heal schedule_exceptions if a prior SupportFactoryHelper bug stamped user_version = 11
+            repairScheduleExceptionsSchema(database)
         }
+    }
+
+    private fun repairScheduleExceptionsSchema(database: SupportSQLiteDatabase) {
+        val columns = mutableSetOf<String>()
+        database.query("PRAGMA table_info(schedule_exceptions)").use { cursor ->
+            val nameIdx = cursor.getColumnIndex("name")
+            while (cursor.moveToNext()) {
+                if (nameIdx != -1) columns.add(cursor.getString(nameIdx))
+            }
+        }
+        if (columns.isEmpty()) return
+
+        if ("professorId" !in columns) {
+            database.execSQL("ALTER TABLE schedule_exceptions ADD COLUMN professorId TEXT NOT NULL DEFAULT ''")
+        }
+        if ("type" !in columns) {
+            MIGRATION_8_9.migrate(database)
+        }
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_schedule_exceptions_studentId` ON `schedule_exceptions` (`studentId`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_schedule_exceptions_exceptionDate` ON `schedule_exceptions` (`exceptionDate`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_schedule_exceptions_cloudId` ON `schedule_exceptions` (`cloudId`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_schedule_exceptions_syncStatus` ON `schedule_exceptions` (`syncStatus`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_schedule_exceptions_professorId` ON `schedule_exceptions` (`professorId`)")
+        database.execSQL("DROP INDEX IF EXISTS `index_schedule_exceptions_professorId_originalScheduleId_exceptionDate`")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_schedule_exceptions_professorId_originalScheduleId_exceptionDate` ON `schedule_exceptions` (`professorId`, `originalScheduleId`, `exceptionDate`)")
     }
 }
