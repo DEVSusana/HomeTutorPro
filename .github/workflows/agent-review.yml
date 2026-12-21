@@ -6,11 +6,12 @@ on:
 
 jobs:
   agent_review:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
-      contents: write
-    
+      contents: read
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -22,17 +23,15 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install dependencies
+      - name: Install ai-factory
         run: |
           python -m pip install --upgrade pip
-          pip install -r agents_dev/requirements.txt
+          pip install "git+https://github.com/DEVSusana/ai-factory.git@develop"
 
-      - name: Agent Code Review & Quality Guardrails
+      - name: AI Factory PR Review
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
-          MAX_FILES: "15"
+          AI_FACTORY_REVIEWER_MODEL: ${{ vars.AI_FACTORY_REVIEWER_MODEL || 'gemini-3.8-flash' }}
         run: |
-          cp agents_dev/skills/config.example.py agents_dev/skills/config.py
-          PYTHONPATH=$PYTHONPATH:$(pwd)/agents_dev/skills python agents_dev/ci/pr_review.py
+          ai-factory pr-review --repo . --provider gemini

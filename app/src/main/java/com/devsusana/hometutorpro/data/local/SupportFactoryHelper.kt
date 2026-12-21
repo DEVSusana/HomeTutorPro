@@ -39,19 +39,16 @@ object SupportFactoryHelper {
 
         var isValid = false
         try {
-            val factory = SupportOpenHelperFactory(passphraseString.toByteArray())
-            val config = SupportSQLiteOpenHelper.Configuration.builder(context)
-                .name(DATABASE_NAME)
-                .callback(object : SupportSQLiteOpenHelper.Callback(11) {
-                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {}
-                    override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
-                    override fun onDowngrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
-                        // No-op during helper verification to avoid false corruption detection
-                    }
-                })
-                .build()
-            factory.create(config).use { helper ->
-                helper.readableDatabase.query("SELECT count(*) FROM sqlite_master;").use { cursor ->
+            // Open directly via SQLiteDatabase instead of SupportSQLiteOpenHelper so we never
+            // trigger no-op onUpgrade/onDowngrade callbacks that overwrite PRAGMA user_version.
+            SQLiteDatabase.openDatabase(
+                dbFile.absolutePath,
+                passphraseString.toByteArray(),
+                null,
+                SQLiteDatabase.OPEN_READWRITE,
+                null
+            ).use { db ->
+                db.rawQuery("SELECT count(*) FROM sqlite_master;", null).use { cursor ->
                     cursor.moveToFirst()
                 }
                 isValid = true

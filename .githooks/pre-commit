@@ -62,18 +62,25 @@ def get_staged_added_lines(rel_path: str) -> list[str]:
 
 
 def check_hilt_binding(rel_path: str) -> str | None:
-    hilt_checker = PROJECT_ROOT / "agents_dev" / "skills" / "hilt_checker.py"
-    if not hilt_checker.exists():
+    if not (
+        ("domain/usecases/implementations/" in rel_path or "data/repository/" in rel_path)
+        and rel_path.endswith(".kt")
+    ):
         return None
-    result = subprocess.run(
-        [sys.executable, str(hilt_checker), rel_path],
-        cwd=PROJECT_ROOT,
-        capture_output=True,
-        text=True,
-    )
-    output = (result.stdout or "").strip()
-    if output.startswith("FAIL:"):
-        return output
+    full_path = PROJECT_ROOT / rel_path
+    if not full_path.is_file():
+        return None
+    content = full_path.read_text(encoding="utf-8", errors="ignore")
+    match = re.search(r"\bclass\s+([A-Z][A-Za-z0-9_]+)\s*(?:\(|@Inject|\:)", content)
+    if not match:
+        return None
+    class_name = match.group(1)
+    di_dir = PROJECT_ROOT / "app" / "src" / "main" / "java" / "com" / "devsusana" / "hometutorpro" / "di"
+    if not di_dir.is_dir():
+        return None
+    di_text = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in di_dir.glob("*.kt"))
+    if class_name not in di_text:
+        return f"FAIL: '{class_name}' ({rel_path}) is not bound in di/ (missing @Binds/@Provides)."
     return None
 
 

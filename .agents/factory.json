@@ -1,0 +1,21 @@
+{
+  "name": "HomeTutorPro",
+  "persona": "Senior Android Staff Engineer",
+  "build_cmd": "./gradlew compileDebugKotlin",
+  "test_cmd": "./gradlew test",
+  "jit_rules": {
+    "domain/": [".agents/rules/domain.md", "BUSINESS_RULES.md"],
+    "usecase": [".agents/rules/domain.md", "BUSINESS_RULES.md"],
+    "data/": [".agents/rules/data.md"],
+    "room": [".agents/rules/data.md"],
+    "presentation/": [".agents/rules/presentation.md"],
+    "compose": [".agents/rules/presentation.md"],
+    "test/": [".agents/rules/testing.md"]
+  },
+  "default_rules": ["BUSINESS_RULES.md"],
+  "review_rules": [
+    "Flag Android/AndroidX imports in domain/, GlobalScope usage, hardcoded secrets, or missing unit tests for new logic."
+  ],
+  "worktree_base_branch": "develop",
+  "worktree_copy_files": ["local.properties", "app/google-services.json"]
+}
