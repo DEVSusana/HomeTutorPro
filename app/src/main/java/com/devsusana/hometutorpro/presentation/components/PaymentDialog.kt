@@ -58,14 +58,14 @@ fun PaymentDialog(
             }
         },
         confirmButton = {
-            val context = androidx.compose.ui.platform.LocalContext.current
+            val invalidAmountError = stringResource(R.string.payment_error_invalid_amount)
             TextButton(
                 onClick = {
                     val amount = amountText.toDoubleOrNull()
                     if (amount != null && amount > 0) {
                         onConfirm(amount)
                     } else {
-                        error = context.getString(com.devsusana.hometutorpro.R.string.payment_error_invalid_amount)
+                        error = invalidAmountError
                     }
                 },
                 modifier = Modifier.testTag("confirm_payment_button")

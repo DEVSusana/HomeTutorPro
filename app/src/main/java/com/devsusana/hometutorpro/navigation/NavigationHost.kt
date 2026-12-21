@@ -235,13 +235,15 @@ fun NavigationHost() {
                     }
 
                     if (showNavigation && sueUiState.isDeviceCompatible && !sueUiState.isSueOnboardingCompleted) {
+                        val downloadNotice = stringResource(R.string.sue_download_background_notice)
+                        val downloadAction = stringResource(R.string.sue_download_background_action)
                         SueOnboardingDialog(
                             onEnableSue = { 
                                 sueViewModel.enableSueFromOnboarding()
                                 scope.launch {
                                     val result = snackbarHostState.showSnackbar(
-                                        message = context.getString(R.string.sue_download_background_notice),
-                                        actionLabel = context.getString(R.string.sue_download_background_action),
+                                        message = downloadNotice,
+                                        actionLabel = downloadAction,
                                         duration = SnackbarDuration.Long
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {

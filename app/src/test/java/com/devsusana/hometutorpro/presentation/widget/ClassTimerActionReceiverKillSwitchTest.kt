@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import com.devsusana.hometutorpro.data.repository.FirebaseConfigRepositoryImpl
 import com.devsusana.hometutorpro.domain.usecases.implementations.StartActiveSessionUseCase
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -54,7 +55,12 @@ class ClassTimerActionReceiverKillSwitchTest {
             `package` = context.packageName
         }
 
-        context.registerReceiver(receiver, IntentFilter(ClassTimerWidget.ACTION_START_CLASS))
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(ClassTimerWidget.ACTION_START_CLASS),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         context.sendBroadcast(intent)
 
         shadowOf(Looper.getMainLooper()).idle()
@@ -72,7 +78,12 @@ class ClassTimerActionReceiverKillSwitchTest {
             `package` = context.packageName
         }
 
-        context.registerReceiver(receiver, IntentFilter(ClassTimerWidget.ACTION_STOP_CLASS))
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(ClassTimerWidget.ACTION_STOP_CLASS),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         context.sendBroadcast(intent)
 
         shadowOf(Looper.getMainLooper()).idle()
@@ -90,7 +101,12 @@ class ClassTimerActionReceiverKillSwitchTest {
             `package` = context.packageName
         }
 
-        context.registerReceiver(receiver, IntentFilter("UNKNOWN_ACTION"))
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter("UNKNOWN_ACTION"),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         context.sendBroadcast(intent)
 
         shadowOf(Looper.getMainLooper()).idle()
