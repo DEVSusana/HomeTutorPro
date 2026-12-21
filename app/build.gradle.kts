@@ -114,6 +114,15 @@ android {
         }
     }
 
+    lint {
+        abortOnError = true
+        warningsAsErrors = false
+        htmlReport = true
+        xmlReport = true
+        sarifReport = true
+        checkDependencies = false
+    }
+
     packaging {
         resources {
             excludes += "META-INF/INDEX.LIST"
