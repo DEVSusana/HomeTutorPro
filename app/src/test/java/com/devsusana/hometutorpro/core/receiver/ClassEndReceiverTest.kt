@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import com.devsusana.hometutorpro.domain.usecases.implementations.NotifyClassEndUseCaseImpl
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -65,7 +66,12 @@ class ClassEndReceiverTest {
             putExtra(ClassEndReceiver.EXTRA_STUDENT_NAME, "Test Student")
         }
         
-        context.registerReceiver(receiver, IntentFilter("com.devsusana.hometutorpro.CLASS_END"))
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter("com.devsusana.hometutorpro.CLASS_END"),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         context.sendBroadcast(intent)
 
         // Force Robolectric main looper to process the broadcast immediately
@@ -86,7 +92,12 @@ class ClassEndReceiverTest {
         val context = RuntimeEnvironment.getApplication()
         val intent = Intent("com.devsusana.hometutorpro.CLASS_END_EMPTY")
         
-        context.registerReceiver(receiver, IntentFilter("com.devsusana.hometutorpro.CLASS_END_EMPTY"))
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter("com.devsusana.hometutorpro.CLASS_END_EMPTY"),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         context.sendBroadcast(intent)
 
         // Force Robolectric main looper to process the broadcast immediately

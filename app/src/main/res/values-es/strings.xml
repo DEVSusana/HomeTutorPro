@@ -295,6 +295,7 @@
     <string name="cd_success_icon">Icono de éxito</string>
     <string name="cd_error_icon">Icono de error</string>
     <string name="cd_warning_icon">Icono de advertencia</string>
+    <string name="cd_menu">Menú</string>
     <string name="cd_info_icon">Icono de información</string>
     <string name="cd_no_students_icon">Icono de sin alumnos</string>
     <string name="cd_no_results_icon">Icono de sin resultados</string>
@@ -668,7 +669,7 @@
     <string name="sue_settings_fab_visibility_title">Mostrar Botón Flotante (FAB)</string>
     <string name="sue_settings_fab_visibility_desc">Muestra el acceso directo del micrófono en las pantallas principales</string>
     <string name="sue_onboarding_title">Conoce a SUE, tu asistente inteligente</string>
-    <string name="sue_onboarding_desc">SUE es una asistente de IA local diseñada para profesores particulares. Funciona 100% en tu teléfono con Gemma 3, garantizando privacidad total de datos, funcionamiento sin internet y sin costes de servidores.</string>
+    <string name="sue_onboarding_desc" formatted="false">SUE es una asistente de IA local diseñada para profesores particulares. Funciona 100% en tu teléfono con Gemma 3, garantizando privacidad total de datos, funcionamiento sin internet y sin costes de servidores.</string>
     <string name="sue_onboarding_feature_privacy">100% Privada (Cumple RGPD, sin nube)</string>
     <string name="sue_onboarding_feature_offline">Funciona totalmente sin internet</string>
     <string name="sue_onboarding_feature_model_size">Requiere modelo local de ~550 MB</string>
